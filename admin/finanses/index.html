@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="lv">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Finanses | Impromotion</title>
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#0b0a1f">
+  <link rel="icon" href="/favicon.ico?v=2" sizes="any">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,400..800&family=Kalam:wght@400;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css?v=20261207">
+  <style>
+    .fin { display: grid; gap: 22px; }
+    .fin-sum { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+    .fin-sum .panel { padding: 18px 20px; }
+    .fin-sum strong { display: block; font-size: 1.6rem; font-variant-numeric: tabular-nums; }
+    .fin-sum span { color: var(--muted); font-size: .9rem; }
+    .fin-sum .warn strong { color: var(--pink); }
+    .fin h2 { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .fin table { width: 100%; border-collapse: collapse; font-size: .93rem; }
+    .fin th { text-align: left; color: var(--yellow); font-size: .75rem; text-transform: uppercase; letter-spacing: .06em; padding: 8px; border-bottom: 1.5px solid var(--line); }
+    .fin td { padding: 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+    .fin td.n { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .chip { display: inline-block; padding: .15em .6em; border-radius: 99px; font-size: .8rem; font-weight: 700; white-space: nowrap; }
+    .chip--ok { background: rgba(80, 220, 140, .18); color: #7ee6a8; }
+    .chip--late { background: rgba(255, 79, 139, .2); color: var(--pink); }
+    .chip--sent { background: rgba(253, 203, 8, .16); color: var(--yellow); }
+    .chip--draft { background: rgba(255, 255, 255, .1); color: var(--muted); }
+    .acts { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
+    .acts button, .fin .btn--sm { white-space: nowrap; }
+    .table-wrap { overflow-x: auto; }
+    .empty { color: var(--muted); font-size: .9rem; }
+    dialog.fin-dlg { width: min(560px, 100% - 24px); background: #142a52; color: var(--text); border: 1.5px solid var(--line); border-radius: 20px; padding: 22px; }
+    dialog.fin-dlg::backdrop { background: rgba(0, 0, 0, .6); }
+    .fin-dlg form { display: grid; gap: 12px; }
+    .fin-dlg .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .fin-dlg .field input, .fin-dlg .field select, .fin-dlg .field textarea { width: 100%; font: inherit; font-size: max(16px, 1rem); color: var(--text); background: rgba(0,0,0,.25); border: 1.5px solid rgba(255,255,255,.2); border-radius: 12px; padding: .6em .8em; color-scheme: dark; }
+    body.embed .nav { display: none; }
+    body.embed .app { padding: 0 0 20px; }
+    body.embed .app__wrap { width: 100%; }
+    @media (max-width: 900px) { .fin-sum { grid-template-columns: repeat(2, 1fr); } }
+  </style>
+</head>
+<body class="app-page">
+  <header class="nav nav--solid" id="nav">
+    <a class="nav__logo" href="/" aria-label="Impromotion, uz sākumu"><img src="/assets/img/logo-white.webp" alt="Impromotion" width="500" height="250"></a>
+    <nav class="nav__links" id="nav-links"><a href="/admin/">← Uz CRM</a></nav>
+  </header>
+  <main class="app"><div class="app__wrap app__wrap--wide fin" id="fin"><p class="muted">Ielādē…</p></div></main>
+  <dialog class="fin-dlg" id="dlg"></dialog>
+
+  <script type="module">
+    // Finance (admin only): client invoices, performer invoices and signed contracts, plus what is still to bill or pay.
+    import { sb, currentProfile } from '/assets/backend/sb.js';
+    const root = document.getElementById('fin');
+    const dlg = document.getElementById('dlg');
+    if (new URLSearchParams(location.search).has('embed')) document.body.classList.add('embed');
+    if (document.body.classList.contains('embed') && parent !== window) new ResizeObserver(() => parent.postMessage({ calcHeight: document.documentElement.scrollHeight }, location.origin)).observe(document.body);
+
+    const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const eur = (n) => (Math.round((Number(n) || 0) * 100) / 100).toLocaleString('lv-LV', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+    const dmy = (d) => (d ? new Date(d + 'T12:00').toLocaleDateString('lv-LV') : '');
+    const today = new Date().toISOString().slice(0, 10);
+    const addDays = (d, n) => { const x = new Date((d || today) + 'T12:00'); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+    const daysLate = (due) => Math.floor((Date.now() - new Date(due + 'T23:59').getTime()) / 86400000);
+
+    const profile = await currentProfile().catch(() => null);
+    if (profile?.role !== 'admin') {
+      root.innerHTML = '<div class="panel"><h1 class="h2">Nav piekļuves</h1><p>Finanses redz tikai Impromotion admini. <a href="/admin/">Ienākt CRM</a></p></div>';
+      throw new Error('not admin');
+    }
+
+    let S = {};
+    async function load() {
+      const [inv, con, inq, bk, act] = await Promise.all([
+        sb.from('invoices').select('*').order('created_at', { ascending: false }),
+        sb.from('contracts').select('*').order('created_at', { ascending: false }),
+        sb.from('inquiries').select('id, name, event_type, event_date, status, price_eur, offer').in('status', ['piedāvājums', 'apstiprināts', 'notika']),
+        sb.from('bookings').select('id, actor_id, day, title, client, status, actor_fee_eur, inquiry_id, actors(full_name)').in('status', ['confirmed', 'done']),
+        sb.from('actors').select('id, full_name, status').in('status', ['approved', 'pending']).order('full_name'),
+      ]);
+      const err = [inv, con, inq, bk, act].find((r) => r.error);
+      if (err) { root.innerHTML = `<div class="panel"><p class="notice">Neizdevās ielādēt: ${esc(err.error.message)}</p></div>`; return; }
+      S = { inv: inv.data, con: con.data, inq: inq.data, bk: bk.data, act: act.data };
+      draw();
+    }
+
+    // What the client owes for an event: the saved offer's total (VAT included) or the agreed price + VAT.
+    const offerTotal = (i) => {
+      if (i.offer?.items?.length) { const net = i.offer.items.reduce((s, it) => s + (Number(it.q) || 0) * (Number(it.p) || 0), 0); return net * (i.offer.vat ? 1.21 : 1); }
+      return i.price_eur ? i.price_eur * 1.21 : null;
+    };
+    const state = (x) => x.paid_on ? ['ok', `✓ apmaksāts ${dmy(x.paid_on)}`]
+      : x.due_on && daysLate(x.due_on) > 0 ? ['late', `kavēts ${daysLate(x.due_on)} d.`]
+      : x.sent_on ? ['sent', x.due_on ? `nosūtīts, termiņš ${dmy(x.due_on)}` : 'nosūtīts'] : ['draft', 'nav nosūtīts'];
+
+    function draw() {
+      const out = S.inv.filter((x) => x.direction === 'out');
+      const inn = S.inv.filter((x) => x.direction === 'in');
+      const unpaid = (l) => l.filter((x) => !x.paid_on);
+      const sum = (l) => l.reduce((s, x) => s + Number(x.amount_eur || 0), 0);
+      const billed = new Set(out.map((x) => x.inquiry_id).filter(Boolean));
+      const invoicedBk = new Set(inn.map((x) => x.booking_id).filter(Boolean));
+      const toBill = S.inq.filter((i) => ['apstiprināts', 'notika'].includes(i.status) && !billed.has(i.id));
+      const toPay = S.bk.filter((b) => b.actor_fee_eur && !invoicedBk.has(b.id));
+      const month = today.slice(0, 7);
+      const late = unpaid(out).filter((x) => x.due_on && daysLate(x.due_on) > 0);
+
+      const row = (x) => { const [k, t] = state(x); return `<tr>
+        <td>${esc(x.number || '')}</td><td><strong>${esc(x.party)}</strong>${x.notes ? `<br><span class="muted small">${esc(x.notes)}</span>` : ''}</td>
+        <td class="n">${eur(x.amount_eur)}</td><td>${esc(x.method || '')}</td><td>${dmy(x.issued_on)}</td><td><span class="chip chip--${k}">${t}</span></td>
+        <td><div class="acts">${x.file_url ? `<a class="btn btn--ghost btn--sm" href="${esc(x.file_url)}" target="_blank" rel="noopener">Fails</a>` : ''}
+          ${!x.sent_on && x.direction === 'out' ? `<button class="btn btn--ghost btn--sm" data-mark="sent_on" data-id="${x.id}">Nosūtīts</button>` : ''}
+          ${!x.paid_on ? `<button class="btn btn--yellow btn--sm" data-mark="paid_on" data-id="${x.id}">Apmaksāts</button>` : ''}
+          <button class="btn btn--ghost btn--sm" data-edit-inv="${x.id}">Labot</button></div></td></tr>`; };
+      const table = (l, empty) => l.length ? `<div class="table-wrap"><table><thead><tr><th>Nr.</th><th>Kam</th><th class="n">Summa</th><th>Veids</th><th>Izrakstīts</th><th>Statuss</th><th></th></tr></thead><tbody>${l.map(row).join('')}</tbody></table></div>` : `<p class="empty">${empty}</p>`;
+      const con = new Map(S.con.map((c) => [c.actor_id, c]));
+
+      root.innerHTML = `
+        <div class="app__intro"><h1 class="h2">Finanses</h1><p class="muted small">Rēķini klientiem, izpildītāju rēķini un parakstītie līgumi. Summas ar PVN, ja tas ir.</p></div>
+        <div class="fin-sum">
+          <div class="panel"><strong>${eur(sum(unpaid(out)))}</strong><span>jāsaņem no klientiem (${unpaid(out).length})</span></div>
+          <div class="panel ${late.length ? 'warn' : ''}"><strong>${eur(sum(late))}</strong><span>no tā kavēts (${late.length})</span></div>
+          <div class="panel"><strong>${eur(sum(unpaid(inn)) + toPay.reduce((s, b) => s + b.actor_fee_eur, 0))}</strong><span>jāsamaksā izpildītājiem (${unpaid(inn).length + toPay.length})</span></div>
+          <div class="panel"><strong>${eur(sum(out.filter((x) => (x.paid_on || '').startsWith(month))))}</strong><span>saņemts šomēnes</span></div>
+        </div>
+
+        ${toBill.length || toPay.length ? `<section class="panel"><h2 class="panel__title">Vēl jāizdara</h2><div class="table-wrap"><table><tbody>
+          ${toBill.map((i) => `<tr><td>🧾 Izrakstīt rēķinu</td><td><strong>${esc(i.name || '')}</strong> · ${esc(i.event_type || 'Pasākums')} ${dmy(i.event_date)}</td><td class="n">${offerTotal(i) != null ? eur(offerTotal(i)) : '<span class="muted">cena nav norādīta</span>'}</td>
+            <td><div class="acts"><button class="btn btn--yellow btn--sm" data-bill="${i.id}">Pievienot rēķinu</button></div></td></tr>`).join('')}
+          ${toPay.map((b) => `<tr><td>💸 Gaidām rēķinu</td><td><strong>${esc(b.actors?.full_name || '?')}</strong> · ${esc(b.title || '')} ${dmy(b.day)}</td><td class="n">${eur(b.actor_fee_eur)}</td>
+            <td><div class="acts"><button class="btn btn--yellow btn--sm" data-payin="${b.id}">Pievienot rēķinu</button></div></td></tr>`).join('')}
+        </tbody></table></div></section>` : ''}
+
+        <section class="panel"><h2 class="panel__title">Rēķini klientiem <button class="btn btn--ghost btn--sm" data-new="out">+ Rēķins</button></h2>${table(out, 'Vēl nav neviena rēķina klientam.')}</section>
+        <section class="panel"><h2 class="panel__title">Izpildītāju rēķini <button class="btn btn--ghost btn--sm" data-new="in">+ Rēķins</button></h2>${table(inn, 'Vēl nav neviena izpildītāja rēķina.')}</section>
+
+        <section class="panel"><h2 class="panel__title">Līgumi ar izpildītājiem <button class="btn btn--ghost btn--sm" data-new-con>+ Līgums</button></h2>
+          <div class="table-wrap"><table><thead><tr><th>Izpildītājs</th><th>Statuss</th><th>Nosūtīts</th><th>Parakstīts</th><th></th></tr></thead><tbody>
+          ${S.act.map((a) => { const c = con.get(a.id); return `<tr><td><strong>${esc(a.full_name)}</strong></td>
+            <td>${c?.signed_on ? '<span class="chip chip--ok">✓ parakstīts</span>' : c?.sent_on ? '<span class="chip chip--sent">gaida parakstu</span>' : '<span class="chip chip--draft">nav līguma</span>'}</td>
+            <td>${dmy(c?.sent_on)}</td><td>${dmy(c?.signed_on)}</td>
+            <td><div class="acts">${c?.file_url ? `<a class="btn btn--ghost btn--sm" href="${esc(c.file_url)}" target="_blank" rel="noopener">Fails</a>` : ''}
+              ${c ? `<button class="btn btn--ghost btn--sm" data-edit-con="${c.id}">Labot</button>${!c.signed_on ? `<button class="btn btn--yellow btn--sm" data-signed="${c.id}">Parakstīts</button>` : ''}` : `<button class="btn btn--ghost btn--sm" data-con-for="${a.id}">Pievienot</button>`}</div></td></tr>`; }).join('')}
+          ${S.con.filter((c) => !c.actor_id).map((c) => `<tr><td><strong>${esc(c.party)}</strong></td><td>${c.signed_on ? '<span class="chip chip--ok">✓ parakstīts</span>' : '<span class="chip chip--sent">gaida parakstu</span>'}</td><td>${dmy(c.sent_on)}</td><td>${dmy(c.signed_on)}</td><td><div class="acts"><button class="btn btn--ghost btn--sm" data-edit-con="${c.id}">Labot</button></div></td></tr>`).join('')}
+          </tbody></table></div></section>`;
+    }
+
+    // One form for both invoice directions.
+    function invForm(x) {
+      const isOut = x.direction === 'out';
+      dlg.innerHTML = `<form method="dialog" id="inv-form">
+        <h2 class="h2" style="font-size:1.5rem">${x.id ? 'Rēķins' : isOut ? 'Jauns rēķins klientam' : 'Jauns izpildītāja rēķins'}</h2>
+        <div class="row2"><label class="field"><span>${isOut ? 'Klients' : 'Izpildītājs'}</span><input name="party" required value="${esc(x.party || '')}"></label>
+          <label class="field"><span>Rēķina Nr.</span><input name="number" value="${esc(x.number || '')}"></label></div>
+        <div class="row2"><label class="field"><span>Summa ar PVN, €</span><input name="amount_eur" type="number" step="0.01" min="0" required value="${x.amount_eur ?? ''}"></label>
+          <label class="field"><span>Kā maksā</span><select name="method">${['', 'pārskaitījums', 'abillio', 'skaidrā naudā'].map((m) => `<option ${x.method === m ? 'selected' : ''}>${m}</option>`).join('')}</select></label></div>
+        <div class="row2"><label class="field"><span>Izrakstīts</span><input name="issued_on" type="date" value="${x.issued_on || ''}"></label>
+          <label class="field"><span>Apmaksas termiņš</span><input name="due_on" type="date" value="${x.due_on || ''}"></label></div>
+        <div class="row2"><label class="field"><span>Nosūtīts</span><input name="sent_on" type="date" value="${x.sent_on || ''}"></label>
+          <label class="field"><span>Apmaksāts</span><input name="paid_on" type="date" value="${x.paid_on || ''}"></label></div>
+        <label class="field"><span>Saite uz failu (Drive, Abillio)</span><input name="file_url" type="url" value="${esc(x.file_url || '')}"></label>
+        <label class="field"><span>Piezīmes</span><textarea name="notes" rows="2">${esc(x.notes || '')}</textarea></label>
+        <div class="acts" style="justify-content:space-between">${x.id ? '<button class="link-btn" type="button" data-del-inv>Dzēst</button>' : '<span></span>'}
+          <span class="acts"><button class="btn btn--ghost btn--sm" value="cancel" formnovalidate>Atcelt</button><button class="btn btn--yellow btn--sm" value="ok">Saglabāt</button></span></div>
+      </form>`;
+      dlg.showModal();
+      dlg.querySelector('[data-del-inv]')?.addEventListener('click', async () => {
+        if (!confirm('Dzēst šo rēķina ierakstu? Pats rēķins Abillio vai Drive paliek.')) return;
+        await sb.from('invoices').delete().eq('id', x.id); dlg.close(); load();
+      });
+      dlg.querySelector('form').addEventListener('submit', async (e) => {
+        if (e.submitter?.value !== 'ok') return;
+        e.preventDefault();
+        const fd = Object.fromEntries(new FormData(e.target));
+        for (const k of Object.keys(fd)) if (fd[k] === '') fd[k] = null;
+        const row = { ...fd, amount_eur: Number(fd.amount_eur), direction: x.direction, inquiry_id: x.inquiry_id || null, booking_id: x.booking_id || null, actor_id: x.actor_id || null };
+        const { error } = x.id ? await sb.from('invoices').update(row).eq('id', x.id) : await sb.from('invoices').insert(row);
+        if (error) return alert(error.message);
+        dlg.close(); load();
+      });
+    }
+    function conForm(c) {
+      dlg.innerHTML = `<form method="dialog">
+        <h2 class="h2" style="font-size:1.5rem">Līgums</h2>
+        <label class="field"><span>Izpildītājs</span><input name="party" required value="${esc(c.party || '')}"></label>
+        <div class="row2"><label class="field"><span>Nosūtīts parakstīšanai</span><input name="sent_on" type="date" value="${c.sent_on || ''}"></label>
+          <label class="field"><span>Parakstīts</span><input name="signed_on" type="date" value="${c.signed_on || ''}"></label></div>
+        <label class="field"><span>Saite uz parakstīto līgumu (Drive, eParaksts)</span><input name="file_url" type="url" value="${esc(c.file_url || '')}"></label>
+        <label class="field"><span>Piezīmes</span><textarea name="notes" rows="2">${esc(c.notes || '')}</textarea></label>
+        <div class="acts"><button class="btn btn--ghost btn--sm" value="cancel" formnovalidate>Atcelt</button><button class="btn btn--yellow btn--sm" value="ok">Saglabāt</button></div>
+      </form>`;
+      dlg.showModal();
+      dlg.querySelector('form').addEventListener('submit', async (e) => {
+        if (e.submitter?.value !== 'ok') return;
+        e.preventDefault();
+        const fd = Object.fromEntries(new FormData(e.target));
+        for (const k of Object.keys(fd)) if (fd[k] === '') fd[k] = null;
+        const row = { ...fd, actor_id: c.actor_id || null };
+        const { error } = c.id ? await sb.from('contracts').update(row).eq('id', c.id) : await sb.from('contracts').insert(row);
+        if (error) return alert(error.message);
+        dlg.close(); load();
+      });
+    }
+
+    root.addEventListener('click', async (e) => {
+      const t = e.target.closest('button'); if (!t) return;
+      const d = t.dataset;
+      if (d.mark) { await sb.from('invoices').update({ [d.mark]: today }).eq('id', d.id); return load(); }
+      if (d.signed) { await sb.from('contracts').update({ signed_on: today }).eq('id', d.signed); return load(); }
+      if (d.new) return invForm({ direction: d.new, issued_on: today, due_on: addDays(today, 14) });
+      if (d.editInv) return invForm(S.inv.find((x) => x.id === d.editInv));
+      if (d.bill) { const i = S.inq.find((x) => x.id === d.bill); const tot = offerTotal(i);
+        return invForm({ direction: 'out', inquiry_id: i.id, party: i.name || '', amount_eur: tot != null ? Math.round(tot * 100) / 100 : '', method: 'pārskaitījums', issued_on: today, due_on: addDays(today, 14), notes: `${i.event_type || 'Pasākums'} ${dmy(i.event_date)}` }); }
+      if (d.payin) { const b = S.bk.find((x) => x.id === d.payin);
+        return invForm({ direction: 'in', booking_id: b.id, actor_id: b.actor_id, party: b.actors?.full_name || '', amount_eur: b.actor_fee_eur, method: 'abillio', issued_on: today, notes: `${b.title || ''} ${dmy(b.day)}` }); }
+      if (d.newCon !== undefined) return conForm({ sent_on: today });
+      if (d.conFor) { const a = S.act.find((x) => x.id === d.conFor); return conForm({ actor_id: a.id, party: a.full_name, sent_on: today }); }
+      if (d.editCon) return conForm(S.con.find((x) => x.id === d.editCon));
+    });
+    load();
+  </script>
+  <script src="/assets/blog.js" defer></script>
+</body>
+</html>
