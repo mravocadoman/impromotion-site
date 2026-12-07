@@ -109,7 +109,7 @@
       const late = unpaid(out).filter((x) => x.due_on && daysLate(x.due_on) > 0);
 
       const row = (x) => { const [k, t] = state(x); return `<tr>
-        <td>${esc(x.number || '')}</td><td><strong>${esc(x.party)}</strong>${x.notes ? `<br><span class="muted small">${esc(x.notes)}</span>` : ''}</td>
+        <td>${esc(x.number || '')}</td><td><strong>${esc(x.party)}</strong>${x.notes ? `<br><span class="muted small">${esc(x.notes)}</span>` : ''}${x.includes ? `<br><span class="small">Cenā: ${esc(x.includes)}</span>` : ''}${x.invoice_type ? `<br><span class="muted small">🧾 ${esc(x.invoice_type)}</span>` : ''}</td>
         <td class="n">${eur(x.amount_eur)}</td><td>${esc(x.method || '')}</td><td>${dmy(x.issued_on)}</td><td><span class="chip chip--${k}">${t}</span></td>
         <td><div class="acts">${x.file_url ? `<a class="btn btn--ghost btn--sm" href="${esc(x.file_url)}" target="_blank" rel="noopener">Fails</a>` : ''}
           ${!x.sent_on && x.direction === 'out' ? `<button class="btn btn--ghost btn--sm" data-mark="sent_on" data-id="${x.id}">Nosūtīts</button>` : ''}
@@ -157,6 +157,9 @@
           <label class="field"><span>Rēķina Nr.</span><input name="number" value="${esc(x.number || '')}"></label></div>
         <div class="row2"><label class="field"><span>Summa ar PVN, €</span><input name="amount_eur" type="number" step="0.01" min="0" required value="${x.amount_eur ?? ''}"></label>
           <label class="field"><span>Kā maksā</span><select name="method">${['', 'pārskaitījums', 'abillio', 'skaidrā naudā'].map((m) => `<option ${x.method === m ? 'selected' : ''}>${m}</option>`).join('')}</select></label></div>
+        <label class="field"><span>Kā tiks izrakstīts rēķins</span><select name="invoice_type">${['', 'SIA “Stonks” rēķins ar PVN', 'Abillio (izpildītājs)', 'Izpildītāja rēķins (SDV vai SIA)', 'Skaidrā naudā ar kvīti', 'Cits'].map((m) => `<option ${x.invoice_type === m ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
+        <label class="field"><span>${isOut ? 'Rēķina saņēmējs un rekvizīti' : 'Izpildītāja rekvizīti'}</span><textarea name="bill_to" rows="2" placeholder="${isOut ? 'Uzņēmums, reģ. Nr., PVN Nr., adrese, e-pasts rēķinam' : 'Vārds, Abillio e-pasts vai bankas konts'}">${esc(x.bill_to || '')}</textarea></label>
+        <label class="field"><span>Kas ir cenā</span><textarea name="includes" rows="3" placeholder="Piemēram: vadītājs 4 stundas, 2 slēptās lomas, ceļa izdevumi">${esc(x.includes || '')}</textarea></label>
         <div class="row2"><label class="field"><span>Izrakstīts</span><input name="issued_on" type="date" value="${x.issued_on || ''}"></label>
           <label class="field"><span>Apmaksas termiņš</span><input name="due_on" type="date" value="${x.due_on || ''}"></label></div>
         <div class="row2"><label class="field"><span>Nosūtīts</span><input name="sent_on" type="date" value="${x.sent_on || ''}"></label>
@@ -213,9 +216,10 @@
       if (d.new) return invForm({ direction: d.new, issued_on: today, due_on: addDays(today, 14) });
       if (d.editInv) return invForm(S.inv.find((x) => x.id === d.editInv));
       if (d.bill) { const i = S.inq.find((x) => x.id === d.bill); const tot = offerTotal(i);
-        return invForm({ direction: 'out', inquiry_id: i.id, party: i.name || '', amount_eur: tot != null ? Math.round(tot * 100) / 100 : '', method: 'pārskaitījums', issued_on: today, due_on: addDays(today, 14), notes: `${i.event_type || 'Pasākums'} ${dmy(i.event_date)}` }); }
+        const includes = (i.offer?.items || []).filter((it) => it.d).map((it) => `${it.d}${Number(it.q) > 1 ? ' × ' + it.q : ''}`).join(', ');
+        return invForm({ direction: 'out', inquiry_id: i.id, party: i.name || '', amount_eur: tot != null ? Math.round(tot * 100) / 100 : '', method: 'pārskaitījums', invoice_type: 'SIA “Stonks” rēķins ar PVN', includes, issued_on: today, due_on: addDays(today, 14), notes: `${i.event_type || 'Pasākums'} ${dmy(i.event_date)}` }); }
       if (d.payin) { const b = S.bk.find((x) => x.id === d.payin);
-        return invForm({ direction: 'in', booking_id: b.id, actor_id: b.actor_id, party: b.actors?.full_name || '', amount_eur: b.actor_fee_eur, method: 'abillio', issued_on: today, notes: `${b.title || ''} ${dmy(b.day)}` }); }
+        return invForm({ direction: 'in', booking_id: b.id, actor_id: b.actor_id, party: b.actors?.full_name || '', amount_eur: b.actor_fee_eur, method: 'abillio', invoice_type: 'Abillio (izpildītājs)', issued_on: today, notes: `${b.title || ''} ${dmy(b.day)}` }); }
       if (d.newCon !== undefined) return conForm({ sent_on: today });
       if (d.conFor) { const a = S.act.find((x) => x.id === d.conFor); return conForm({ actor_id: a.id, party: a.full_name, sent_on: today }); }
       if (d.editCon) return conForm(S.con.find((x) => x.id === d.editCon));
