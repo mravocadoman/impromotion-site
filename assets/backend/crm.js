@@ -131,6 +131,7 @@ function detail(i, cands, lineup) {
       <div class="row-actions" style="justify-content:flex-start">
         <button class="btn btn--yellow btn--sm" type="submit">Saglabāt</button>
         <a class="btn btn--ghost btn--sm" href="/admin/piedavajums/?id=${i.id}" target="_blank" rel="noopener">📄 ${i.offer ? 'Piedāvājums' : 'Sagatavot piedāvājumu'}</a>
+        <a class="btn btn--ghost btn--sm" href="/admin/ligumi/?inquiry=${i.id}" target="_blank" rel="noopener">📝 Līgums</a>
         ${isOpen ? `<button class="btn btn--ghost btn--sm" type="button" data-casting="${i.id}">Kastinga teksts</button>` : ''}
         ${i.status === 'notika' && i.email ? `<button class="btn btn--ghost btn--sm" type="button" data-review="${i.id}">⭐ ${i.review_requested_at ? 'Atsauksme lūgta' : 'Lūgt atsauksmi'}</button>` : ''}
         <button class="link-btn" type="button" data-del-inq="${i.id}">Dzēst pieprasījumu</button>

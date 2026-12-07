@@ -137,15 +137,25 @@
         <section class="panel"><h2 class="panel__title">Rēķini klientiem <button class="btn btn--ghost btn--sm" data-new="out">+ Rēķins</button></h2>${table(out, 'Vēl nav neviena rēķina klientam.')}</section>
         <section class="panel"><h2 class="panel__title">Izpildītāju rēķini <button class="btn btn--ghost btn--sm" data-new="in">+ Rēķins</button></h2>${table(inn, 'Vēl nav neviena izpildītāja rēķina.')}</section>
 
-        <section class="panel"><h2 class="panel__title">Līgumi ar izpildītājiem <button class="btn btn--ghost btn--sm" data-new-con>+ Līgums</button></h2>
+        <section class="panel"><h2 class="panel__title">Līgumi ar izpildītājiem <a class="btn btn--ghost btn--sm" href="/admin/ligumi/?kind=performer" target="_top">+ Līgums ar izpildītāju</a></h2>
           <div class="table-wrap"><table><thead><tr><th>Izpildītājs</th><th>Statuss</th><th>Nosūtīts</th><th>Parakstīts</th><th></th></tr></thead><tbody>
           ${S.act.map((a) => { const c = con.get(a.id); return `<tr><td><strong>${esc(a.full_name)}</strong></td>
             <td>${c?.signed_on ? '<span class="chip chip--ok">✓ parakstīts</span>' : c?.sent_on ? '<span class="chip chip--sent">gaida parakstu</span>' : '<span class="chip chip--draft">nav līguma</span>'}</td>
             <td>${dmy(c?.sent_on)}</td><td>${dmy(c?.signed_on)}</td>
             <td><div class="acts">${c?.file_url ? `<a class="btn btn--ghost btn--sm" href="${esc(c.file_url)}" target="_blank" rel="noopener">Fails</a>` : ''}
-              ${c ? `<button class="btn btn--ghost btn--sm" data-edit-con="${c.id}">Labot</button>${!c.signed_on ? `<button class="btn btn--yellow btn--sm" data-signed="${c.id}">Parakstīts</button>` : ''}` : `<button class="btn btn--ghost btn--sm" data-con-for="${a.id}">Pievienot</button>`}</div></td></tr>`; }).join('')}
-          ${S.con.filter((c) => !c.actor_id).map((c) => `<tr><td><strong>${esc(c.party)}</strong></td><td>${c.signed_on ? '<span class="chip chip--ok">✓ parakstīts</span>' : '<span class="chip chip--sent">gaida parakstu</span>'}</td><td>${dmy(c.sent_on)}</td><td>${dmy(c.signed_on)}</td><td><div class="acts"><button class="btn btn--ghost btn--sm" data-edit-con="${c.id}">Labot</button></div></td></tr>`).join('')}
-          </tbody></table></div></section>`;
+              ${c ? `<button class="btn btn--ghost btn--sm" data-edit-con="${c.id}">Labot</button>${!c.signed_on ? `<button class="btn btn--yellow btn--sm" data-signed="${c.id}">Parakstīts</button>` : ''}` : `<a class="btn btn--ghost btn--sm" href="/admin/ligumi/?kind=performer" target="_top">Sagatavot</a><button class="btn btn--ghost btn--sm" data-con-for="${a.id}">Jau ir parakstīts</button>`}</div></td></tr>`; }).join('')}
+          ${S.con.filter((c) => c.data && c.kind === 'Sadarbības līgums ar izpildītāju').map((c) => `<tr><td><strong>${esc(c.party)}</strong> <span class="muted small">${esc(c.number || '')}</span></td>
+            <td>${c.signed_on ? `<span class="chip chip--ok">✓ parakstīts</span>` : c.sent_on ? '<span class="chip chip--sent">gaida parakstu</span>' : '<span class="chip chip--draft">melnraksts</span>'}</td><td>${dmy(c.sent_on)}</td><td>${dmy(c.signed_on)}</td>
+            <td><div class="acts"><a class="btn btn--ghost btn--sm" href="/admin/ligumi/?id=${c.id}" target="_top">Atvērt</a></div></td></tr>`).join('')}
+          ${S.con.filter((c) => !c.actor_id && !c.data).map((c) => `<tr><td><strong>${esc(c.party)}</strong></td><td>${c.signed_on ? '<span class="chip chip--ok">✓ parakstīts</span>' : '<span class="chip chip--sent">gaida parakstu</span>'}</td><td>${dmy(c.sent_on)}</td><td>${dmy(c.signed_on)}</td><td><div class="acts"><button class="btn btn--ghost btn--sm" data-edit-con="${c.id}">Labot</button></div></td></tr>`).join('')}
+          </tbody></table></div></section>
+
+        <section class="panel"><h2 class="panel__title">Līgumi ar klientiem <a class="btn btn--ghost btn--sm" href="/admin/ligumi/" target="_top">+ Līgums ar klientu</a></h2>
+          ${S.con.filter((c) => c.data && c.kind !== 'Sadarbības līgums ar izpildītāju').length ? `<div class="table-wrap"><table><thead><tr><th>Nr.</th><th>Klients</th><th>Pasākums</th><th>Statuss</th><th></th></tr></thead><tbody>
+          ${S.con.filter((c) => c.data && c.kind !== 'Sadarbības līgums ar izpildītāju').map((c) => `<tr><td>${esc(c.number || '')}</td><td><strong>${esc(c.party)}</strong></td><td>${esc(c.data.event || '')} ${dmy(c.data.date)}</td>
+            <td>${c.signed_on ? `<span class="chip chip--ok">✓ parakstīts ${dmy(c.signed_on)}</span>` : c.sent_on ? `<span class="chip chip--sent">nosūtīts ${dmy(c.sent_on)}</span>` : '<span class="chip chip--draft">melnraksts</span>'}</td>
+            <td><div class="acts"><a class="btn btn--ghost btn--sm" href="/admin/ligumi/?id=${c.id}" target="_top">Atvērt</a></div></td></tr>`).join('')}
+          </tbody></table></div>` : '<p class="empty">Vēl nav neviena līguma ar klientu. Ielīmē klienta datus, un līgums sagatavosies pats.</p>'}</section>`;
     }
 
     // One form for both invoice directions.

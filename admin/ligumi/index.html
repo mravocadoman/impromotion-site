@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="lv">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Līgums | Impromotion</title>
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="icon" href="/favicon.ico?v=2" sizes="any">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,400..800&display=swap" rel="stylesheet">
+  <style>
+    /* Data panel on top (never printed), the contract as a white A4 sheet below. */
+    :root { --ink: #0b0a1f; --yellow: #fdcb08; --pink: #ff4f8b; --muted: #6b6880; --line: #e4e1ea; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #ecebf1; color: var(--ink); font: 15px/1.5 "Bricolage Grotesque", system-ui, sans-serif; }
+    .bar { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 12px 16px; background: var(--ink); color: #fff; }
+    .bar a { color: #fff; }
+    .bar button { font: inherit; font-weight: 700; border: 0; border-radius: 99px; padding: .55em 1.2em; cursor: pointer; background: var(--yellow); color: var(--ink); }
+    .bar button.ghost { background: transparent; color: #fff; border: 1.5px solid rgba(255,255,255,.4); }
+    .bar .status { margin-left: auto; font-size: .9rem; opacity: .8; }
+    .data { width: min(210mm, 100% - 24px); margin: 20px auto 0; background: #fff; border-radius: 14px; padding: 18px 20px; display: grid; gap: 12px; }
+    .data h2 { margin: 0; font-size: 1.1rem; }
+    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .grid .wide { grid-column: span 3; }
+    .grid .half { grid-column: span 2; }
+    label { display: grid; gap: 4px; font-size: .8rem; font-weight: 700; color: var(--muted); }
+    input, select, textarea { font: inherit; font-weight: 400; font-size: max(16px, .95rem); color: var(--ink); border: 1.5px solid #d6d3df; border-radius: 10px; padding: .5em .7em; background: #fff; }
+    textarea { resize: vertical; }
+    .paste { background: #fffbea; border: 1.5px dashed var(--yellow); }
+    .hint { font-size: .8rem; color: var(--muted); margin: 0; }
+    .sheet { width: min(210mm, 100% - 24px); margin: 20px auto 60px; background: #fff; padding: 18mm 18mm; box-shadow: 0 10px 40px rgba(0,0,0,.12); font-size: 14px; line-height: 1.55; }
+    .sheet h1 { font-size: 1.35rem; text-align: center; margin: 0 0 4px; letter-spacing: .02em; }
+    .sheet .place { text-align: center; color: var(--muted); margin: 0 0 18px; }
+    .sheet h3 { font-size: 1rem; margin: 16px 0 6px; }
+    .sheet p { margin: 0 0 6px; }
+    .sheet .sig { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 24px; font-size: .9rem; }
+    .sheet .sig div { border-top: 1px solid var(--line); padding-top: 8px; }
+    .sheet ul { margin: 0 0 6px; padding-left: 20px; }
+    .sheet table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+    .sheet td, .sheet th { border: 1px solid var(--line); padding: 4px 6px; text-align: left; }
+    .signers { display: grid; gap: 6px; font-size: .9rem; }
+    .signers .ok { color: #1f8a4c; font-weight: 700; }
+    dialog { border: 0; border-radius: 16px; padding: 20px; width: min(520px, 100% - 24px); }
+    dialog form { display: grid; gap: 10px; }
+    .sheet .sig .line { margin-top: 34px; border-top: 1px solid var(--ink); padding-top: 4px; color: var(--muted); font-size: .8rem; }
+    .gate { max-width: 560px; margin: 80px auto; background: #fff; padding: 30px; border-radius: 16px; }
+    @media print {
+      @page { size: A4; margin: 0; }
+      body { background: #fff; }
+      .bar, .data { display: none !important; }
+      .sheet { width: auto; margin: 0; box-shadow: none; }
+    }
+    @media (max-width: 700px) { .grid { grid-template-columns: 1fr; } .grid .wide, .grid .half { grid-column: auto; } .sheet .sig { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div id="app"><div class="gate">Ielādē…</div></div>
+
+  <script type="module">
+    // Client service contract: Kloja pastes the client's details, checks the fields, picks the event, prints a PDF for Rihards to sign.
+    import { sb, currentProfile } from '/assets/backend/sb.js';
+    import { parseParty } from '/assets/backend/parse-party.js';
+    import { performerContract } from '/assets/backend/contract-performer.js';
+    const app = document.getElementById('app');
+    const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const eur = (n) => (Math.round((Number(n) || 0) * 100) / 100).toLocaleString('lv-LV', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+    const dmy = (d) => (d ? new Date(d + 'T12:00').toLocaleDateString('lv-LV') : '');
+    const today = new Date().toISOString().slice(0, 10);
+    const qs = new URLSearchParams(location.search);
+
+    const profile = await currentProfile().catch(() => null);
+    if (profile?.role !== 'admin') {
+      app.innerHTML = '<div class="gate"><h1>Nav piekļuves</h1><p>Līgumus var veidot tikai Impromotion admini. <a href="/admin/">Ienākt CRM</a></p></div>';
+      throw new Error('not admin');
+    }
+
+    const KINDS = { client: 'Pakalpojuma līgums ar klientu', performer: 'Sadarbības līgums ar izpildītāju' };
+    const DEFAULTS = {
+      kind: qs.get('kind') === 'performer' ? 'performer' : 'client', prior_clients: '',
+      type: 'company', company: '', reg_no: '', vat_no: '', name: '', personal_code: '', address: '', email: '', phone: '',
+      event: '', date: '', time: '', place: '', guests: '', includes: '', net: '', vat: true, date_signed: today,
+      payment: 'Pasūtītājs samaksā līguma summu 14 dienu laikā pēc Izpildītāja izrakstīta rēķina saņemšanas.',
+      cancel: 'Ja Pasūtītājs atceļ pasākumu vēlāk nekā 7 dienas pirms tā, Pasūtītājs samaksā 50 % no līguma summas. Ja Pasūtītājs atceļ pasākumu vēlāk nekā 2 dienas pirms tā, Pasūtītājs samaksā visu līguma summu.',
+    };
+    let row = { id: null, inquiry_id: qs.get('inquiry'), number: null, sent_on: null, signed_on: null };
+    let d = { ...DEFAULTS };
+    if (qs.get('id')) {
+      const { data } = await sb.from('contracts').select('*').eq('id', qs.get('id')).maybeSingle();
+      if (data) { row = data; d = { ...DEFAULTS, ...(data.data || {}) }; }
+    }
+    let signers = [];
+    if (row.id) {
+      const { data: sg } = await sb.from('contract_signers').select('role, name, email, sent_at, viewed_at, signed_at, signed_name').eq('contract_id', row.id).order('role');
+      signers = sg || [];
+    }
+    const { data: inqs } = await sb.from('inquiries').select('id, name, email, phone, event_type, event_date, guests, price_eur, offer, status')
+      .in('status', ['sazināts', 'piedāvājums', 'apstiprināts', 'notika']).order('event_date', { ascending: true });
+
+    // Event details from the CRM: type, date, guests, and the offer lines as "what the price includes".
+    const fromInquiry = (i) => {
+      if (!i) return;
+      const items = (i.offer?.items || []).filter((it) => it.d);
+      const net = items.length ? items.reduce((s, it) => s + (Number(it.q) || 0) * (Number(it.p) || 0), 0) : i.price_eur;
+      Object.assign(d, {
+        event: d.event || i.event_type || '', date: d.date || i.event_date || '', guests: d.guests || i.guests || '',
+        includes: d.includes || items.map((it) => `${it.d}${Number(it.q) > 1 ? ' (' + it.q + ')' : ''}`).join('; '),
+        net: d.net || net || '', vat: i.offer ? !!i.offer.vat : d.vat, email: d.email || i.email || '', phone: d.phone || i.phone || '',
+      });
+    };
+    if (!row.id && row.inquiry_id) fromInquiry((inqs || []).find((i) => i.id === row.inquiry_id));
+    const number = () => row.number || `${d.kind === 'performer' ? 'S' : 'L'}-${(d.date_signed || today).replaceAll('-', '').slice(2)}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`;
+    row.number = number();
+
+    const party = () => d.type === 'company'
+      ? `<strong>${esc(d.company || '[uzņēmums]')}</strong>, reģistrācijas Nr. ${esc(d.reg_no || '[reģ. Nr.]')}${d.vat_no ? `, PVN maksātāja Nr. ${esc(d.vat_no)}` : ''}${d.address ? `, adrese ${esc(d.address)}` : ''}, kuras vārdā rīkojas ${esc(d.name || '[vārds, uzvārds]')}`
+      : `<strong>${esc(d.name || '[vārds, uzvārds]')}</strong>${d.personal_code ? `, personas kods ${esc(d.personal_code)}` : ''}${d.address ? `, adrese ${esc(d.address)}` : ''}`;
+
+    function sheet() {
+      if (d.kind === 'performer') return performerContract(d, row.number, dmy(d.date_signed));
+      const net = Number(d.net) || 0, vat = d.vat ? net * 0.21 : 0;
+      const event = [d.event || 'pasākums', d.date ? `datums ${dmy(d.date)}` : '', d.time ? `laiks ${esc(d.time)}` : '', d.place ? `vieta ${esc(d.place)}` : '', d.guests ? `aptuveni ${esc(d.guests)} viesi` : ''].filter(Boolean).join(', ');
+      return `
+        <h1>PAKALPOJUMA LĪGUMS Nr. ${esc(row.number)}</h1>
+        <p class="place">Rīgā, ${dmy(d.date_signed)}</p>
+        <p><strong>SIA “Stonks”</strong> (zīmols Impromotion), reģistrācijas Nr. 40203478847, PVN maksātāja Nr. LV40203478847, juridiskā adrese Liepu iela 28, Rēzekne, kuras vārdā saskaņā ar statūtiem rīkojas valdes loceklis Rihards Zeiļa (turpmāk Izpildītājs), no vienas puses, un</p>
+        <p>${party()} (turpmāk Pasūtītājs), no otras puses,</p>
+        <p>abi kopā turpmāk Puses, noslēdz šo līgumu.</p>
+        <h3>1. Līguma priekšmets</h3>
+        <p>1.1. Izpildītājs Pasūtītāja pasākumā sniedz šādus pakalpojumus: ${esc(d.includes || '[kas ir cenā]')}.</p>
+        <p>1.2. Pasākums: ${esc(event)}.</p>
+        <p>1.3. Precīzu programmu un laika plānu Puses saskaņo rakstiski, arī e-pastā.</p>
+        <h3>2. Cena un apmaksa</h3>
+        <p>2.1. Pakalpojumu cena ir ${eur(net)} bez PVN${d.vat ? `, PVN 21 % ir ${eur(vat)}, kopā ${eur(net + vat)}` : ''}.</p>
+        <p>2.2. ${esc(d.payment)}</p>
+        <h3>3. Pušu pienākumi</h3>
+        <p>3.1. Izpildītājs ierodas laikus, sniedz pakalpojumus atbilstoši saskaņotajai programmai un ievēro pasākuma vietas noteikumus.</p>
+        <p>3.2. Pasūtītājs nodrošina Izpildītājam piekļuvi pasākuma vietai un kontaktpersonu pasākuma dienā, kā arī saskaņoto tehniku un elektrības pieslēgumu, ja tie vajadzīgi.</p>
+        <p>3.3. Ja Izpildītāja pārstāvis slimības vai cita neparedzēta iemesla dēļ nevar ierasties, Izpildītājs nodrošina līdzvērtīgu aizvietotāju, ko saskaņo ar Pasūtītāju. Ja tas nav iespējams, Izpildītājs atmaksā visu saņemto summu.</p>
+        <h3>4. Pasākuma atcelšana</h3>
+        <p>4.1. ${esc(d.cancel)}</p>
+        <h3>5. Citi noteikumi</h3>
+        <p>5.1. Puses apstrādā otras Puses personas datus tikai šī līguma izpildei.</p>
+        <p>5.2. Līgums stājas spēkā, kad to parakstījušas abas Puses. Līguma grozījumi ir spēkā, ja tie noformēti rakstiski.</p>
+        <p>5.3. Strīdus Puses vispirms risina sarunās, bet, ja vienoties neizdodas, strīdu izšķir Latvijas Republikas tiesa.</p>
+        <p>5.4. Līgumu paraksta ar drošu elektronisko parakstu, elektroniski impromotion.lv līgumu parakstīšanas sistēmā vai divos eksemplāros, pa vienam katrai Pusei. Puses atzīst, ka līgums, kas parakstīts impromotion.lv sistēmā, ir parakstīts un Pusēm saistošs.</p>
+        <div class="sig">
+          <div><strong>Izpildītājs</strong><br>SIA “Stonks” (Impromotion)<br>Reģ. Nr. 40203478847<br>hello@impromotion.lv, +371 20 381 931<br>Valdes loceklis Rihards Zeiļa<div class="line">paraksts</div></div>
+          <div><strong>Pasūtītājs</strong><br>${d.type === 'company' ? `${esc(d.company)}<br>Reģ. Nr. ${esc(d.reg_no)}<br>` : `${esc(d.name)}<br>`}${esc([d.email, d.phone].filter(Boolean).join(', '))}${d.type === 'company' ? `<br>${esc(d.name)}` : ''}<div class="line">paraksts</div></div>
+        </div>`;
+    }
+
+    const f = (k, label, cls = '', type = 'text') => `<label class="${cls}">${label}<input data-k="${k}" type="${type}" value="${esc(d[k])}"></label>`;
+    function render() {
+      app.innerHTML = `
+        <div class="bar">
+          <a href="/admin/#finanses">← Finanses</a>
+          <button type="button" data-act="save">Saglabāt</button>
+          <button type="button" data-act="print">Drukāt / PDF parakstīšanai</button>
+          <button type="button" data-act="esign">✍️ Nosūtīt parakstīšanai</button>
+          <button type="button" class="ghost" data-act="signed">Parakstīts uz papīra</button>
+          <span class="status" id="st">${row.signed_on ? 'Parakstīts ' + dmy(row.signed_on) : row.sent_on ? 'Nosūtīts ' + dmy(row.sent_on) : row.id ? 'Saglabāts' : 'Jauns līgums'}</span>
+        </div>
+        <div class="data">
+          ${signers.length ? `<h2>Parakstīšana</h2><div class="signers">${signers.map((x) => `<span>${x.signed_at ? `<span class="ok">✓ parakstīja ${new Date(x.signed_at).toLocaleString('lv-LV', { dateStyle: 'short', timeStyle: 'short' })}</span>` : x.viewed_at ? '👀 atvēra, gaida parakstu' : '✉️ nosūtīts'} · ${esc(x.name)} (${esc(x.email)})</span>`).join('')}</div>
+          <p class="hint">Teksts ir iesaldēts ${dmy(row.sent_on)}. Ja kaut kas jāmaina, kamēr neviens nav parakstījis, izlabo un nosūti vēlreiz.</p>` : ''}
+          <label>Līguma veids<select data-k="kind"><option value="client" ${d.kind === 'client' ? 'selected' : ''}>Pakalpojuma līgums ar klientu</option><option value="performer" ${d.kind === 'performer' ? 'selected' : ''}>Sadarbības līgums ar izpildītāju</option></select></label>
+          <h2>1. Ielīmē ${d.kind === 'performer' ? 'izpildītāja' : 'klienta'} datus</h2>
+          <textarea class="paste" id="paste" rows="4" placeholder="Ielīmē te klienta datus no WhatsApp vai e-pasta: vārds, uzņēmums, reģ. Nr., adrese…"></textarea>
+          <p class="hint">Lauki aizpildās paši. Pārbaudi tos: personas kods nav obligāts, ja līgums ir ar uzņēmumu.</p>
+          <div class="grid">
+            <label>Klients ir<select data-k="type"><option value="company" ${d.type === 'company' ? 'selected' : ''}>uzņēmums</option><option value="person" ${d.type === 'person' ? 'selected' : ''}>privātpersona</option></select></label>
+            ${d.type === 'company' ? f('company', 'Uzņēmums') + f('reg_no', 'Reģ. Nr.') + f('vat_no', 'PVN Nr. (ja ir)') + f('name', 'Kas paraksta (vārds, uzvārds)', 'half') : f('name', 'Vārds, uzvārds', 'half') + f('personal_code', 'Personas kods (nav obligāts)')}
+            ${f('address', 'Adrese', 'wide')}${f('email', 'E-pasts')}${f('phone', 'Tālrunis')}
+          </div>
+          ${d.kind === 'performer' ? `<h2>2. Papildu informācija</h2><div class="grid">${f('date_signed', 'Līguma datums', '', 'date')}<label class="half">Iepriekšējie klienti (1. pielikums), katrs savā rindā: klients; kontaktpersona; pēdējā sadarbība<textarea data-k="prior_clients" rows="3">${esc(d.prior_clients)}</textarea></label></div>` : `<h2>2. Pasākums un cena</h2>
+          <label>Pieprasījums no CRM<select data-k="inquiry"><option value="">nav piesaistīts</option>${(inqs || []).map((i) => `<option value="${i.id}" ${row.inquiry_id === i.id ? 'selected' : ''}>${esc(dmy(i.event_date) || 'bez datuma')} · ${esc(i.name || '')} · ${esc(i.event_type || '')}</option>`).join('')}</select></label>
+          <div class="grid">
+            ${f('event', 'Pasākums')}${f('date', 'Datums', '', 'date')}${f('time', 'Laiks, piem. 19:00-23:00')}
+            ${f('place', 'Vieta', 'half')}${f('guests', 'Viesu skaits')}
+            <label class="wide">Kas ir cenā<textarea data-k="includes" rows="2">${esc(d.includes)}</textarea></label>
+            ${f('net', 'Cena bez PVN, €', '', 'number')}
+            <label>PVN<select data-k="vat"><option value="1" ${d.vat ? 'selected' : ''}>pieskaitīt 21 %</option><option value="" ${d.vat ? '' : 'selected'}>bez PVN</option></select></label>
+            ${f('date_signed', 'Līguma datums', '', 'date')}
+            <label class="wide">Apmaksas kārtība<textarea data-k="payment" rows="2">${esc(d.payment)}</textarea></label>
+            <label class="wide">Atcelšanas noteikumi<textarea data-k="cancel" rows="2">${esc(d.cancel)}</textarea></label>
+          </div>`}
+        </div>
+        <div class="sheet" id="sheet">${sheet()}</div>`;
+    }
+    const say = (t) => { const s = document.getElementById('st'); if (s) s.textContent = t; };
+    async function save(extra = {}) {
+      const rec = { kind: KINDS[d.kind], party: (d.type === 'company' ? d.company : d.name) || 'Klients', inquiry_id: row.inquiry_id || null, number: row.number, data: d, ...extra };
+      const res = row.id ? await sb.from('contracts').update(rec).eq('id', row.id).select().maybeSingle() : await sb.from('contracts').insert(rec).select().maybeSingle();
+      if (res.error) { say('Kļūda: ' + res.error.message); return false; }
+      row = res.data;
+      if (!qs.get('id')) history.replaceState(null, '', `?id=${row.id}`);
+      say('Saglabāts ' + new Date().toLocaleTimeString('lv-LV', { hour: '2-digit', minute: '2-digit' }));
+      return true;
+    }
+
+    app.addEventListener('input', (e) => {
+      const t = e.target;
+      if (t.id === 'paste') {
+        const p = parseParty(t.value);
+        for (const [k, v] of Object.entries(p)) if (v) d[k] = v;
+        const keep = t.value; render(); const again = document.getElementById('paste'); again.value = keep; again.focus();
+        return;
+      }
+      if (!t.dataset.k || t.tagName === 'SELECT') return;
+      d[t.dataset.k] = t.value;
+      document.getElementById('sheet').innerHTML = sheet();
+    });
+    app.addEventListener('change', (e) => {
+      const t = e.target;
+      if (t.dataset.k === 'type') { d.type = t.value; return render(); }
+      if (t.dataset.k === 'kind') { d.kind = t.value; if (!row.id) row.number = null, row.number = number(); return render(); }
+      if (t.dataset.k === 'vat') { d.vat = !!t.value; return render(); }
+      if (t.dataset.k === 'inquiry') { row.inquiry_id = t.value || null; fromInquiry((inqs || []).find((i) => i.id === t.value)); return render(); }
+    });
+    app.addEventListener('click', async (e) => {
+      const act = e.target.closest('[data-act]')?.dataset.act;
+      if (act === 'save') return save();
+      if (act === 'print') { await save(); document.title = `Impromotion ligums ${row.number}`; return print(); }
+      if (act === 'esign') return esign();
+      if (act === 'signed') { if (await save({ signed_on: today })) render(); }
+    });
+    // Send for e-signing: both signers get a personal link by e-mail (Supabase send_contract_for_signing → n8n).
+    function esign() {
+      const dlg = document.createElement('dialog');
+      dlg.innerHTML = `<form method="dialog">
+        <h2 style="margin:0">Nosūtīt parakstīšanai</h2>
+        <p class="hint">Abi saņems e-pastu ar personīgu saiti. Pēc nosūtīšanas līguma teksts tiek iesaldēts.</p>
+        <strong>Impromotion</strong>
+        <label>Vārds, uzvārds<input name="iname" value="Rihards Zeiļa" required></label>
+        <label>E-pasts<input name="iemail" type="email" value="hello@impromotion.lv" required></label>
+        <strong>${d.kind === 'performer' ? 'Izpildītājs' : 'Klients'}</strong>
+        <label>Kas paraksta<input name="pname" value="${esc(d.name)}" required></label>
+        <label>E-pasts<input name="pemail" type="email" value="${esc(d.email)}" required></label>
+        <p id="dmsg" class="hint"></p>
+        <div style="display:flex;gap:8px;justify-content:flex-end"><button value="cancel" formnovalidate style="font:inherit;border:1.5px solid #ccc;background:#fff;border-radius:99px;padding:.5em 1.1em">Atcelt</button><button value="ok" style="font:inherit;font-weight:700;border:0;background:#0b0a1f;color:#fdcb08;border-radius:99px;padding:.5em 1.2em">Nosūtīt</button></div>
+      </form>`;
+      document.body.append(dlg);
+      dlg.addEventListener('close', () => dlg.remove());
+      dlg.querySelector('form').addEventListener('submit', async (e) => {
+        if (e.submitter?.value !== 'ok') return;
+        e.preventDefault();
+        const fd = Object.fromEntries(new FormData(e.target));
+        const m = dlg.querySelector('#dmsg');
+        if (!(await save())) { m.textContent = 'Neizdevās saglabāt.'; return; }
+        m.textContent = 'Sūtām…';
+        const { error } = await sb.rpc('send_contract_for_signing', { p_contract: row.id, p_html: sheet(), p_signers: [
+          { role: 'impromotion', name: fd.iname, email: fd.iemail }, { role: 'party', name: fd.pname, email: fd.pemail }] });
+        if (error) { m.textContent = 'Kļūda: ' + error.message; return; }
+        dlg.close();
+        location.reload();
+      });
+      dlg.showModal();
+    }
+    render();
+  </script>
+</body>
+</html>
