@@ -62,6 +62,7 @@
     import { sb, currentProfile } from '/assets/backend/sb.js';
     import { parseParty } from '/assets/backend/parse-party.js';
     import { performerContract } from '/assets/backend/contract-performer.js';
+    import { clientContract } from '/assets/backend/contract-client.js';
     const app = document.getElementById('app');
     const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     const eur = (n) => (Math.round((Number(n) || 0) * 100) / 100).toLocaleString('lv-LV', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
@@ -80,8 +81,8 @@
       kind: qs.get('kind') === 'performer' ? 'performer' : 'client', prior_clients: '',
       type: 'company', company: '', reg_no: '', vat_no: '', name: '', personal_code: '', address: '', email: '', phone: '',
       event: '', date: '', time: '', place: '', guests: '', includes: '', net: '', vat: true, date_signed: today,
-      payment: 'Pasūtītājs samaksā līguma summu 14 dienu laikā pēc Izpildītāja izrakstīta rēķina saņemšanas.',
-      cancel: 'Ja Pasūtītājs atceļ pasākumu vēlāk nekā 7 dienas pirms tā, Pasūtītājs samaksā 50 % no līguma summas. Ja Pasūtītājs atceļ pasākumu vēlāk nekā 2 dienas pirms tā, Pasūtītājs samaksā visu līguma summu.',
+      payment: 'Pasūtītājs samaksā avansu 50 % apmērā no Līguma summas 5 darba dienu laikā pēc līguma parakstīšanas, bet atlikušo summu 7 dienu laikā pēc pasākuma, saskaņā ar Izpildītāja izrakstītajiem rēķiniem. Pasākuma datums ir rezervēts, kad saņemts avanss.', overtime: '',
+      cancel: 'Pasūtītājs var atcelt pasākumu, rakstiski par to paziņojot Izpildītājam. Ja pasākumu atceļ 30 vai vairāk dienas pirms tā, avanss netiek atmaksāts. Ja pasākumu atceļ 8 līdz 29 dienas pirms tā, Pasūtītājs samaksā 50 % no Līguma summas. Ja pasākumu atceļ 7 vai mazāk dienas pirms tā, Pasūtītājs samaksā visu Līguma summu.',
     };
     let row = { id: null, inquiry_id: qs.get('inquiry'), number: null, sent_on: null, signed_on: null };
     let d = { ...DEFAULTS };
@@ -112,42 +113,10 @@
     const number = () => row.number || `${d.kind === 'performer' ? 'S' : 'L'}-${(d.date_signed || today).replaceAll('-', '').slice(2)}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`;
     row.number = number();
 
-    const party = () => d.type === 'company'
-      ? `<strong>${esc(d.company || '[uzņēmums]')}</strong>, reģistrācijas Nr. ${esc(d.reg_no || '[reģ. Nr.]')}${d.vat_no ? `, PVN maksātāja Nr. ${esc(d.vat_no)}` : ''}${d.address ? `, adrese ${esc(d.address)}` : ''}, kuras vārdā rīkojas ${esc(d.name || '[vārds, uzvārds]')}`
-      : `<strong>${esc(d.name || '[vārds, uzvārds]')}</strong>${d.personal_code ? `, personas kods ${esc(d.personal_code)}` : ''}${d.address ? `, adrese ${esc(d.address)}` : ''}`;
 
     function sheet() {
       if (d.kind === 'performer') return performerContract(d, row.number, dmy(d.date_signed));
-      const net = Number(d.net) || 0, vat = d.vat ? net * 0.21 : 0;
-      const event = [d.event || 'pasākums', d.date ? `datums ${dmy(d.date)}` : '', d.time ? `laiks ${esc(d.time)}` : '', d.place ? `vieta ${esc(d.place)}` : '', d.guests ? `aptuveni ${esc(d.guests)} viesi` : ''].filter(Boolean).join(', ');
-      return `
-        <h1>PAKALPOJUMA LĪGUMS Nr. ${esc(row.number)}</h1>
-        <p class="place">Rīgā, ${dmy(d.date_signed)}</p>
-        <p><strong>SIA “Stonks”</strong> (zīmols Impromotion), reģistrācijas Nr. 40203478847, PVN maksātāja Nr. LV40203478847, juridiskā adrese Liepu iela 28, Rēzekne, kuras vārdā saskaņā ar statūtiem rīkojas valdes loceklis Rihards Zeiļa (turpmāk Izpildītājs), no vienas puses, un</p>
-        <p>${party()} (turpmāk Pasūtītājs), no otras puses,</p>
-        <p>abi kopā turpmāk Puses, noslēdz šo līgumu.</p>
-        <h3>1. Līguma priekšmets</h3>
-        <p>1.1. Izpildītājs Pasūtītāja pasākumā sniedz šādus pakalpojumus: ${esc(d.includes || '[kas ir cenā]')}.</p>
-        <p>1.2. Pasākums: ${esc(event)}.</p>
-        <p>1.3. Precīzu programmu un laika plānu Puses saskaņo rakstiski, arī e-pastā.</p>
-        <h3>2. Cena un apmaksa</h3>
-        <p>2.1. Pakalpojumu cena ir ${eur(net)} bez PVN${d.vat ? `, PVN 21 % ir ${eur(vat)}, kopā ${eur(net + vat)}` : ''}.</p>
-        <p>2.2. ${esc(d.payment)}</p>
-        <h3>3. Pušu pienākumi</h3>
-        <p>3.1. Izpildītājs ierodas laikus, sniedz pakalpojumus atbilstoši saskaņotajai programmai un ievēro pasākuma vietas noteikumus.</p>
-        <p>3.2. Pasūtītājs nodrošina Izpildītājam piekļuvi pasākuma vietai un kontaktpersonu pasākuma dienā, kā arī saskaņoto tehniku un elektrības pieslēgumu, ja tie vajadzīgi.</p>
-        <p>3.3. Ja Izpildītāja pārstāvis slimības vai cita neparedzēta iemesla dēļ nevar ierasties, Izpildītājs nodrošina līdzvērtīgu aizvietotāju, ko saskaņo ar Pasūtītāju. Ja tas nav iespējams, Izpildītājs atmaksā visu saņemto summu.</p>
-        <h3>4. Pasākuma atcelšana</h3>
-        <p>4.1. ${esc(d.cancel)}</p>
-        <h3>5. Citi noteikumi</h3>
-        <p>5.1. Puses apstrādā otras Puses personas datus tikai šī līguma izpildei.</p>
-        <p>5.2. Līgums stājas spēkā, kad to parakstījušas abas Puses. Līguma grozījumi ir spēkā, ja tie noformēti rakstiski.</p>
-        <p>5.3. Strīdus Puses vispirms risina sarunās, bet, ja vienoties neizdodas, strīdu izšķir Latvijas Republikas tiesa.</p>
-        <p>5.4. Līgumu paraksta ar drošu elektronisko parakstu, elektroniski impromotion.lv līgumu parakstīšanas sistēmā vai divos eksemplāros, pa vienam katrai Pusei. Puses atzīst, ka līgums, kas parakstīts impromotion.lv sistēmā, ir parakstīts un Pusēm saistošs.</p>
-        <div class="sig">
-          <div><strong>Izpildītājs</strong><br>SIA “Stonks” (Impromotion)<br>Reģ. Nr. 40203478847<br>hello@impromotion.lv, +371 20 381 931<br>Valdes loceklis Rihards Zeiļa<div class="line">paraksts</div></div>
-          <div><strong>Pasūtītājs</strong><br>${d.type === 'company' ? `${esc(d.company)}<br>Reģ. Nr. ${esc(d.reg_no)}<br>` : `${esc(d.name)}<br>`}${esc([d.email, d.phone].filter(Boolean).join(', '))}${d.type === 'company' ? `<br>${esc(d.name)}` : ''}<div class="line">paraksts</div></div>
-        </div>`;
+      return clientContract(d, row.number);
     }
 
     const f = (k, label, cls = '', type = 'text') => `<label class="${cls}">${label}<input data-k="${k}" type="${type}" value="${esc(d[k])}"></label>`;
@@ -179,7 +148,7 @@
             ${f('event', 'Pasākums')}${f('date', 'Datums', '', 'date')}${f('time', 'Laiks, piem. 19:00-23:00')}
             ${f('place', 'Vieta', 'half')}${f('guests', 'Viesu skaits')}
             <label class="wide">Kas ir cenā<textarea data-k="includes" rows="2">${esc(d.includes)}</textarea></label>
-            ${f('net', 'Cena bez PVN, €', '', 'number')}
+            ${f('net', 'Cena bez PVN, €', '', 'number')}${f('overtime', 'Papildu stunda bez PVN, € (tukšs = pēc vienošanās)', '', 'number')}
             <label>PVN<select data-k="vat"><option value="1" ${d.vat ? 'selected' : ''}>pieskaitīt 21 %</option><option value="" ${d.vat ? '' : 'selected'}>bez PVN</option></select></label>
             ${f('date_signed', 'Līguma datums', '', 'date')}
             <label class="wide">Apmaksas kārtība<textarea data-k="payment" rows="2">${esc(d.payment)}</textarea></label>
