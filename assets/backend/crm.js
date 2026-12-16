@@ -15,11 +15,14 @@ export async function loadCrm() {
   const { data, error } = await sb.from('inquiries').select('*').order('created_at', { ascending: false });
   if (error) { toast(`Pieprasījumi neielādējās: ${error.message}`, 'error'); return { inquiries: [], candidates: {}, cast: {}, clicks: [] }; }
   const open = data.filter((i) => OPEN.includes(i.status));
-  const [lists, booked, clicks] = await Promise.all([
+  const [lists, booked, clicks, fb] = await Promise.all([
     Promise.all(open.map((i) => sb.rpc('inquiry_candidates', { p_id: i.id }))),
     sb.from('contact_clicks').select('kind, created_at').gte('created_at', new Date(Date.now() - 30 * 86400000).toISOString()),
     sb.from('bookings').select('id, inquiry_id, actor_id, status, actor_fee_eur, actors(full_name)').not('inquiry_id', 'is', null).neq('status', 'cancelled'),
+    sb.from('client_feedback').select('*'),
   ]);
+  const feedback = Object.fromEntries((fb.data || []).map((f) => [f.inquiry_id, f]));
+  for (const i of data) i.feedback = feedback[i.id] || null;
   const cast = {};
   for (const b of booked.data || []) (cast[b.inquiry_id] ||= []).push(b);
   return { inquiries: data, candidates: Object.fromEntries(open.map((i, n) => [i.id, lists[n].data || []])), cast, clicks: clicks.data || [] };
@@ -73,7 +76,7 @@ export function crmPanel({ inquiries, candidates, cast = {}, clicks = [] }, mark
     return `<article class="kcard${waiting ? ' kcard--late' : ''}" draggable="true" data-inq="${i.id}" tabindex="0">
       <strong>${esc(i.event_date ? dmy(i.event_date) : i.date_text || 'bez datuma')} · ${esc(i.event_type || 'Pasākums')}</strong>
       <span>${esc(i.name || 'bez vārda')}${i.guests ? ` · ${i.guests} viesi` : ''}</span>
-      <span class="kcard__chips">${waiting ? `<em class="kcard__late">⏰ gaida ${daysSince(i.created_at)} d.</em>` : ''}${e.price != null ? `<em>~${eur(e.price)}</em>` : ''}${lineup ? `<em>🎭 ${lineup}</em>` : ''}${i.source ? `<em>🔗 ${esc(i.source)}</em>` : ''}${i.draft_at && i.status === 'jauns' ? '<em>✉️ melnraksts</em>' : ''}${i.offer_sent_at && i.status === 'piedāvājums' ? '<em>📄 nosūtīts</em>' : ''}${reviewDue(i) ? '<em class="kcard__late">⭐ lūgt atsauksmi</em>' : ''}</span>
+      <span class="kcard__chips">${waiting ? `<em class="kcard__late">⏰ gaida ${daysSince(i.created_at)} d.</em>` : ''}${e.price != null ? `<em>~${eur(e.price)}</em>` : ''}${lineup ? `<em>🎭 ${lineup}</em>` : ''}${i.source ? `<em>🔗 ${esc(i.source)}</em>` : ''}${i.draft_at && i.status === 'jauns' ? '<em>✉️ melnraksts</em>' : ''}${i.offer_sent_at && i.status === 'piedāvājums' ? '<em>📄 nosūtīts</em>' : ''}${reviewDue(i) ? '<em class="kcard__late">⭐ lūgt atsauksmi</em>' : ''}${i.feedback ? `<em>💬 ${'★'.repeat(i.feedback.overall)}</em>` : ''}</span>
       <span class="kcard__actions">${next ? `<button class="btn btn--ghost btn--sm" type="button" data-move="${i.id}" data-to="${next[0]}">${next[1]}</button>` : ''}<button class="link-btn" type="button" data-del-inq="${i.id}">dzēst</button></span>
     </article>`;
   };
@@ -95,6 +98,19 @@ export function crmPanel({ inquiries, candidates, cast = {}, clicks = [] }, mark
 }
 
 // Everything about one inquiry, shown in the admin window.
+const st = (n) => (n ? '★'.repeat(n) + '☆'.repeat(5 - n) : '–');
+// The client's answer from /atsauksme/ (personal link per inquiry).
+function feedbackBlock(f) {
+  if (!f) return '';
+  return `<h3 class="crm-h">💬 Klienta atsauksme <span class="muted small">${esc(new Date(f.created_at).toLocaleDateString('lv-LV'))}</span></h3>
+    <table class="crm-table"><tbody><tr><td>Pasākums kopumā</td><td>${st(f.overall)}</td></tr><tr><td>Sadarbība</td><td>${st(f.service)}</td></tr>
+    ${(f.actors || []).map((a) => `<tr><td>${esc(a.name)}</td><td>${st(a.rating)}${a.comment ? `<br><span class="small">${esc(a.comment)}</span>` : ''}</td></tr>`).join('')}</tbody></table>
+    ${f.actors_text ? `<p class="small"><strong>Par aktieriem:</strong> ${esc(f.actors_text)}</p>` : ''}
+    ${f.liked ? `<p class="small"><strong>Patika:</strong> ${esc(f.liked)}</p>` : ''}
+    ${f.improve ? `<p class="small"><strong>Labāk:</strong> ${esc(f.improve)}</p>` : ''}
+    <p class="small muted">${f.may_quote ? `✓ Drīkst rādīt mājaslapā${f.quote_name ? ` kā „${esc(f.quote_name)}”` : ''}` : 'Mājaslapā nerādīt'}</p>`;
+}
+
 function detail(i, cands, lineup) {
   const isOpen = OPEN.includes(i.status);
   const e = estimate(i, cands, markupPct, lineup);
@@ -122,6 +138,8 @@ function detail(i, cands, lineup) {
       : '<p class="muted small">Neviens no sarakstā esošajiem neatbilst.</p>'}
     <p class="small"><strong>${e.agreed ? 'Norunāts' : 'Aptuveni'}:</strong> klientam ${eur(e.price)}, aktieriem ${eur(e.cost)}, peļņa ${eur(e.margin)}</p>` : ''}
 
+    ${feedbackBlock(i.feedback)}
+
     <form class="crm-form" data-inquiry="${i.id}">
       <label class="field"><span>Statuss</span><select name="status">${Object.entries(CRM_STATUS).map(([k, v]) => `<option value="${k}" ${i.status === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
       <label class="field"><span>Datums</span><input type="date" name="event_date" value="${i.event_date || ''}"></label>
@@ -134,6 +152,7 @@ function detail(i, cands, lineup) {
         <a class="btn btn--ghost btn--sm" href="/admin/ligumi/?inquiry=${i.id}" target="_blank" rel="noopener">📝 Līgums</a>
         ${isOpen ? `<button class="btn btn--ghost btn--sm" type="button" data-casting="${i.id}">Kastinga teksts</button>` : ''}
         ${i.status === 'notika' && i.email ? `<button class="btn btn--ghost btn--sm" type="button" data-review="${i.id}">⭐ ${i.review_requested_at ? 'Atsauksme lūgta' : 'Lūgt atsauksmi'}</button>` : ''}
+        ${['apstiprināts', 'notika'].includes(i.status) ? `<button class="btn btn--ghost btn--sm" type="button" data-fb-link="${i.feedback_token}">🔗 Atsauksmes forma</button>` : ''}
         <button class="link-btn" type="button" data-del-inq="${i.id}">Dzēst pieprasījumu</button>
       </div>
     </form>`;
@@ -222,14 +241,20 @@ export function bindCrm(view, getCrm, reload, { modal, body }) {
       const first = String(i.name || '').trim().split(/\s+/)[0];
       const body = [`Labdien${first ? ', ' + first : ''}!`, '',
         'Paldies, ka izvēlējāties Impromotion! Ceram, ka vakars izdevās un kolēģi vēl atceras kādu joku.', '',
-        'Mums ļoti palīdzētu jūsu atsauksme: pāris teikumi par to, kas patika, un arī par to, ko varējām izdarīt labāk.',
-        set?.google_review_url ? `Atsauksmi var atstāt šeit: ${set.google_review_url}` : 'Pietiek atbildēt uz šo e-pastu.', '',
-        'Ja atļausiet, labāko atsauksmi parādīsim mūsu mājaslapā ar jūsu vārdu un uzņēmuma nosaukumu.', '',
+        'Mums ļoti palīdzētu jūsu atsauksme par vakaru, mūsu sadarbību un katru aktieri. Tā aizņems divas minūtes:',
+        `https://impromotion.lv/atsauksme/?t=${i.feedback_token}`, '',
         'Paldies!', 'Impromotion komanda'].join('\n');
       location.href = `mailto:${encodeURIComponent(i.email)}?subject=${encodeURIComponent('Paldies par kopīgo vakaru! 🎭')}&body=${encodeURIComponent(body)}`;
       await sb.from('inquiries').update({ review_requested_at: new Date().toISOString() }).eq('id', i.id);
       toast('Atsauksmes lūgums atvērts e-pastā. Pēc nosūtīšanas tas no saraksta pazudīs.');
       return reload();
+    }
+    const fl = e.target.closest('[data-fb-link]');
+    if (fl) {
+      const url = `https://impromotion.lv/atsauksme/?t=${fl.dataset.fbLink}`;
+      try { await navigator.clipboard.writeText(url); toast('Atsauksmes formas saite nokopēta. Ieliec to e-pastā vai WhatsApp.'); }
+      catch { prompt('Nokopē saiti:', url); }
+      return;
     }
     const btn = e.target.closest('[data-casting]');
     if (!btn) return;

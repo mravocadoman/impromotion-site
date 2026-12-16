@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="lv">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kā izdevās pasākums? | Impromotion</title>
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <link rel="icon" href="/favicon.ico?v=2" sizes="any">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,400..800&display=swap" rel="stylesheet">
+  <style>
+    :root { --ink: #0b0a1f; --yellow: #fdcb08; --pink: #ff4f8b; --muted: #6b6880; --line: #e4e1ea; --ok: #1f8a4c; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #ecebf1; color: var(--ink); font: 16px/1.5 "Bricolage Grotesque", system-ui, sans-serif; }
+    .top { background: var(--ink); color: #fff; padding: 14px 16px; }
+    .top strong span { color: var(--pink); }
+    main { width: min(640px, 100% - 24px); margin: 20px auto 60px; background: #fff; border-radius: 18px; padding: 24px; border: 3px solid var(--yellow); }
+    h1 { font-size: 1.6rem; margin: 0 0 4px; line-height: 1.15; }
+    .sub { color: var(--muted); margin: 0 0 20px; }
+    fieldset { border: 0; border-top: 1px solid var(--line); margin: 0; padding: 16px 0; }
+    legend { font-weight: 800; font-size: 1.05rem; padding: 0; }
+    .hint { color: var(--muted); font-size: .9rem; margin: 2px 0 8px; }
+    .stars { display: inline-flex; flex-direction: row-reverse; gap: 2px; }
+    .stars input { position: absolute; opacity: 0; pointer-events: none; }
+    .stars label { font-size: 2rem; line-height: 1; color: #d6d3de; cursor: pointer; padding: 2px; }
+    .stars input:checked ~ label, .stars label:hover, .stars label:hover ~ label { color: var(--yellow); }
+    .stars input:focus-visible + label { outline: 2px solid var(--pink); border-radius: 6px; }
+    .actor { display: grid; gap: 6px; padding: 10px 0; }
+    .actor + .actor { border-top: 1px dashed var(--line); }
+    .actor strong { font-size: 1rem; }
+    textarea, input[type=text] { width: 100%; font: inherit; font-size: max(16px, 1rem); border: 1.5px solid #cfccd8; border-radius: 10px; padding: .6em .8em; }
+    textarea { min-height: 80px; resize: vertical; }
+    .check { display: flex; gap: 10px; align-items: flex-start; }
+    .check input { margin-top: 5px; }
+    button, .btn { font: inherit; font-weight: 800; font-size: 1.05rem; border: 0; border-radius: 99px; padding: .8em 1.4em; background: var(--ink); color: var(--yellow); cursor: pointer; text-decoration: none; display: inline-block; }
+    button:disabled { opacity: .5; cursor: default; }
+    .err { color: #c0264f; font-weight: 700; }
+    .wait { color: var(--muted); }
+    .done { text-align: center; display: grid; gap: 12px; justify-items: center; }
+  </style>
+</head>
+<body>
+  <div class="top"><strong>Impro<span>motion</span></strong></div>
+  <main id="app">Ielādē…</main>
+
+  <script type="module">
+    // Public feedback form: the personal link (?t=…) belongs to one gig in the CRM and lists the improvisers who played it.
+    import { SUPABASE_URL, SUPABASE_ANON_KEY } from '/assets/backend/config.js';
+    const app = document.getElementById('app');
+    const token = new URLSearchParams(location.search).get('t') || '';
+    const rpc = async (fn, args) => {
+      const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, { method: 'POST', headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify(args) });
+      const data = await r.json().catch(() => null);
+      if (!r.ok) throw new Error(data?.message || r.statusText);
+      return data;
+    };
+    const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const stars = (name, val) => `<span class="stars">${[5, 4, 3, 2, 1].map((n) => `<input type="radio" id="${name}-${n}" name="${name}" value="${n}" ${val === n ? 'checked' : ''}><label for="${name}-${n}" title="${n} no 5">★</label>`).join('')}</span>`;
+
+    function thanks(f, overall) {
+      app.innerHTML = `<div class="done"><h1>Paldies! 💛</h1><p>Tava atsauksme ir saņemta. Mēs to izlasīsim kopā ar visu komandu.</p>
+        ${overall >= 4 && f.google_review_url ? `<p>Ja vakars patika, pāris vārdi Google palīdzēs citiem mūs atrast.</p><a class="btn" href="${esc(f.google_review_url)}" target="_blank" rel="noopener">⭐ Atstāt Google atsauksmi</a>` : ''}
+        <p class="hint">Ja gribi kaut ko labot, atver šo pašu saiti vēlreiz.</p></div>`;
+    }
+
+    async function show() {
+      let f;
+      try { f = /^[0-9a-f-]{36}$/.test(token) ? await rpc('get_feedback_form', { p_token: token }) : null; } catch { f = null; }
+      if (!f) { app.innerHTML = '<h1>Saite nav derīga</h1><p class="sub">Pārbaudi, vai nokopēji visu saiti, vai raksti uz hello@impromotion.lv.</p>'; return; }
+      const a = f.answer || {};
+      const prev = Object.fromEntries((a.actors || []).map((x) => [x.actor_id, x]));
+      const date = f.event_date ? new Date(f.event_date).toLocaleDateString('lv-LV') : '';
+      app.innerHTML = `<h1>Kā izdevās pasākums? 🎭</h1>
+        <p class="sub">${esc([f.event_type, date].filter(Boolean).join(' · '))}<br>${f.answer ? 'Tava atsauksme jau ir saņemta. Vari to labot un nosūtīt vēlreiz.' : 'Divas minūtes Tava laika, un mēs uzzināsim, ko nākamreiz darīt vēl labāk.'}</p>
+        <form id="f">
+          <fieldset><legend>Kā Tev patika pasākums kopumā?</legend>${stars('overall', a.overall)}</fieldset>
+          <fieldset><legend>Kā Tev patika sadarbība ar Impromotion?</legend><p class="hint">Saziņa, piedāvājums, laiki un organizēšana.</p>${stars('service', a.service)}</fieldset>
+          <fieldset><legend>Improvizācijas aktieri</legend>
+            ${f.actors.length ? `<p class="hint">Novērtē katru aktieri. Komentārs nav obligāts.</p>${f.actors.map((x, n) => `<div class="actor" data-actor="${esc(x.actor_id)}"><strong>${esc(x.name)}</strong>${stars('a' + n, prev[x.actor_id]?.rating)}<input type="text" maxlength="1000" placeholder="Ko gribi pateikt aktierim? Piemēram, kura aina palika atmiņā" value="${esc(prev[x.actor_id]?.comment)}"></div>`).join('')}`
+              : `<p class="hint">Kuri aktieri Tev palika atmiņā un kāpēc?</p><textarea name="actors_text" maxlength="2000">${esc(a.actors_text)}</textarea>`}
+          </fieldset>
+          <fieldset><legend>Kas patika visvairāk?</legend><textarea name="liked" maxlength="2000">${esc(a.liked)}</textarea></fieldset>
+          <fieldset><legend>Ko mēs varējām izdarīt labāk?</legend><p class="hint">Jo godīgāk, jo labāk 🙂</p><textarea name="improve" maxlength="2000">${esc(a.improve)}</textarea></fieldset>
+          <fieldset>
+            <label class="check"><input type="checkbox" name="may_quote" ${a.may_quote ? 'checked' : ''}> Drīkstat parādīt manu atsauksmi impromotion.lv mājaslapā</label>
+            <p><input type="text" name="quote_name" maxlength="200" placeholder="Vārds un uzņēmums, ko rādīt pie atsauksmes" value="${esc(a.quote_name)}"></p>
+          </fieldset>
+          <button type="submit">Nosūtīt atsauksmi</button>
+          <p id="msg"></p>
+        </form>`;
+      const form = document.getElementById('f');
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const fd = new FormData(form), msg = document.getElementById('msg'), btn = form.querySelector('button');
+        const overall = Number(fd.get('overall') || 0);
+        if (!overall) { msg.className = 'err'; msg.textContent = 'Lūdzu, novērtē pasākumu kopumā (pirmais jautājums).'; return; }
+        const actors = [...form.querySelectorAll('[data-actor]')].map((el, n) => ({ actor_id: el.dataset.actor, rating: fd.get('a' + n) || null, comment: el.querySelector('input[type=text]').value }));
+        btn.disabled = true; msg.className = 'wait'; msg.textContent = 'Sūtām…';
+        try {
+          await rpc('submit_feedback', { p_token: token, p: { overall, service: fd.get('service') || '', actors, actors_text: fd.get('actors_text') || '',
+            liked: fd.get('liked'), improve: fd.get('improve'), may_quote: fd.get('may_quote') === 'on', quote_name: fd.get('quote_name') } });
+          thanks(f, overall);
+        } catch { btn.disabled = false; msg.className = 'err'; msg.textContent = 'Neizdevās nosūtīt. Lūdzu, mēģini vēlreiz vai raksti uz hello@impromotion.lv.'; }
+      });
+    }
+    show();
+  </script>
+</body>
+</html>
