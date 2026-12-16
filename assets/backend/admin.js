@@ -3,7 +3,7 @@ import { sb, $, esc, greet, isFem, toast, mountLogin, currentProfile, photoUrl, 
 import { renderActorForm } from './actor-form.js';
 import { mountCalendar } from './calendar.js';
 import { renderTroupeForm } from './troupe-form.js';
-import { loadCrm, crmPanel, bindCrm } from './crm.js';
+import { loadCrm, crmPanel, bindCrm, ratingTag, ratingOf } from './crm.js';
 
 const view = $('#view');
 const modal = $('#edit-modal');
@@ -113,7 +113,7 @@ function draw() {
   const rowHtml = (a) => `
     <tr>
       <td><img class="thumb" src="${esc(photoUrl(a.photo_path)) || '/assets/img/apple-touch-icon.png'}" alt=""></td>
-      <td><strong>${esc(a.full_name || '(bez vārda)')}</strong>${a.stage_name ? `<br><span class="muted small">“${esc(a.stage_name)}”</span>` : ''}</td>
+      <td><strong>${esc(a.full_name || '(bez vārda)')}</strong>${ratingTag(ratingOf(a.id))}${a.stage_name ? `<br><span class="muted small">“${esc(a.stage_name)}”</span>` : ''}</td>
       <td>${esc(troupeName(a.troupe_id))}</td>
       <td><span class="status-badge status-badge--${a.status}">${STATUS[a.status]}</span>${a.needs_review ? '<br><span class="status-badge status-badge--pending">izmainīts, pārskatiet</span>' : ''}${a.show_on_site ? '' : '<br><span class="muted small">nerāda lapā</span>'}</td>
       <td class="small">${a.skills.map(esc).join(', ')}</td>

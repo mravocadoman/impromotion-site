@@ -15,12 +15,14 @@ export async function loadCrm() {
   const { data, error } = await sb.from('inquiries').select('*').order('created_at', { ascending: false });
   if (error) { toast(`Pieprasījumi neielādējās: ${error.message}`, 'error'); return { inquiries: [], candidates: {}, cast: {}, clicks: [] }; }
   const open = data.filter((i) => OPEN.includes(i.status));
-  const [lists, booked, clicks, fb] = await Promise.all([
+  const [lists, booked, clicks, fb, rt] = await Promise.all([
     Promise.all(open.map((i) => sb.rpc('inquiry_candidates', { p_id: i.id }))),
     sb.from('contact_clicks').select('kind, created_at').gte('created_at', new Date(Date.now() - 30 * 86400000).toISOString()),
     sb.from('bookings').select('id, inquiry_id, actor_id, status, actor_fee_eur, actors(full_name)').not('inquiry_id', 'is', null).neq('status', 'cancelled'),
     sb.from('client_feedback').select('*'),
+    sb.from('actor_ratings').select('*'),
   ]);
+  ratings = Object.fromEntries((rt.data || []).map((r) => [r.actor_id, r]));
   const feedback = Object.fromEntries((fb.data || []).map((f) => [f.inquiry_id, f]));
   for (const i of data) i.feedback = feedback[i.id] || null;
   const cast = {};
@@ -58,6 +60,10 @@ const NEXT = { 'jauns': ['sazināts', '✓ Sazinājos'], 'sazināts': ['piedāv�
 // Moves that e-mail the lineup or cancel bookings ask first (the DB trigger acts on the status).
 const CONFIRM = { 'apstiprināts': 'Apstiprināt? Sastāvam aizies e-pasts ar pasākuma datiem.', 'notika': 'Atzīmēt, ka pasākums notika? Jaunie talanti no sastāva pāries pie pārbaudītajiem.', 'atteikts': 'Atzīmēt kā atteiktu? Sastāva rezervācijas tiks atceltas.' };
 let markupPct = 30;
+let ratings = {};  // actor_id → {avg_rating, n, comments} from client feedback
+// "★ 4,7 (3)" next to an improviser, with the latest client comments on hover.
+export const ratingTag = (r) => (r ? ` <span class="small" title="${esc((r.comments || []).slice(0, 5).join('\n'))}">★ ${String(r.avg_rating).replace('.', ',')} (${r.n})</span>` : '');
+export const ratingOf = (id) => ratings[id];
 let openId = null;  // the inquiry shown in the window, kept open across reloads
 
 const daysSince = (t) => Math.floor((Date.now() - new Date(t).getTime()) / 86400000);
@@ -127,13 +133,13 @@ function detail(i, cands, lineup) {
     ${i.message ? `<p class="crm-msg">${esc(i.message)}</p>` : ''}
 
     <h3 class="crm-h">Sastāvs</h3>
-    ${lineup.length ? `<table class="crm-table"><tbody>${lineup.map((b) => `<tr><td><strong>${esc(b.actors?.full_name || '?')}</strong></td><td>${BOOKED[b.status] || b.status}</td><td>${b.actor_fee_eur != null ? `${b.actor_fee_eur} €` : ''}</td><td>${isOpen ? `<button class="btn btn--ghost btn--sm" data-assign="${i.id}" data-booking="${b.id}">Noņemt</button>` : ''}</td></tr>`).join('')}</tbody></table>`
+    ${lineup.length ? `<table class="crm-table"><tbody>${lineup.map((b) => `<tr><td><strong>${esc(b.actors?.full_name || '?')}</strong>${ratingTag(ratings[b.actor_id])}</td><td>${BOOKED[b.status] || b.status}</td><td>${b.actor_fee_eur != null ? `${b.actor_fee_eur} €` : ''}</td><td>${isOpen ? `<button class="btn btn--ghost btn--sm" data-assign="${i.id}" data-booking="${b.id}">Noņemt</button>` : ''}</td></tr>`).join('')}</tbody></table>`
       : '<p class="muted small">Vēl neviens nav pievienots.</p>'}
 
     ${isOpen ? `<h3 class="crm-h">Kas var derēt</h3>
     ${!i.event_date ? '<p class="notice">Ieraksti pasākuma datumu un saglabā, tad varēsi pievienot aktierus.</p>' : ''}
     ${cands.length ? `<table class="crm-table"><thead><tr><th>Aktieris</th><th>Datumā</th><th>Honorārs</th><th>Līmenis</th><th></th></tr></thead><tbody>${cands.filter((c) => !bookingOf(c.actor_id)).map((c) => `<tr>
-      <td><strong>${esc(c.name)}</strong>${c.vetted ? '' : ` <span class="muted small">${isFem(c.name) ? 'jauna' : 'jauns'}</span>`}</td><td>${free(c)}</td><td>${c.fee_eur != null ? `no ${c.fee_eur} €` : '<span class="muted">?</span>'}</td><td>${esc(c.level || '')}</td>
+      <td><strong>${esc(c.name)}</strong>${ratingTag(ratings[c.actor_id])}${c.vetted ? '' : ` <span class="muted small">${isFem(c.name) ? 'jauna' : 'jauns'}</span>`}</td><td>${free(c)}</td><td>${c.fee_eur != null ? `no ${c.fee_eur} €` : '<span class="muted">?</span>'}</td><td>${esc(c.level || '')}</td>
       <td>${i.event_date ? `<button class="btn btn--yellow btn--sm" data-assign="${i.id}" data-actor="${c.actor_id}" data-fee="${c.fee_eur ?? ''}">Pievienot</button>` : ''}</td></tr>`).join('')}</tbody></table>`
       : '<p class="muted small">Neviens no sarakstā esošajiem neatbilst.</p>'}
     <p class="small"><strong>${e.agreed ? 'Norunāts' : 'Aptuveni'}:</strong> klientam ${eur(e.price)}, aktieriem ${eur(e.cost)}, peļņa ${eur(e.margin)}</p>` : ''}
