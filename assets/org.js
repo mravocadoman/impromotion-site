@@ -99,6 +99,8 @@
       phone,
       email,
       type: data.get('type'),
+      company: data.get('company') || '',
+      city: data.get('city') || '',
       wants: [...(form.dataset.want || 'pasākuma organizēšana').split('|'), ...data.getAll('want')],
       date: data.get('date') ? String(data.get('date')).split('-').reverse().join('.') : '',
       guests: guestsOut.textContent,

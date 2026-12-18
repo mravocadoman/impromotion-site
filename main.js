@@ -147,7 +147,7 @@
       const brief = document.getElementById('brief');
       const type = brief.querySelector(`[name="type"][value="${cta.dataset.type}"]`);
       const want = brief.querySelector(`[name="want"][value="${cta.dataset.want}"]`);
-      if (type) type.checked = true;
+      if (type) { type.checked = true; type.dispatchEvent(new Event('change', { bubbles: true })); }
       if (want) { want.checked = true; want.closest('details').open = true; }
       brief.classList.remove('flash');
       void brief.offsetWidth;
@@ -161,7 +161,7 @@
     const brief = document.getElementById('brief');
     const type = qs.get('type') && [...brief.querySelectorAll('[name="type"]')].find((el) => el.value === qs.get('type'));
     const want = qs.get('want') && [...brief.querySelectorAll('[name="want"]')].find((el) => el.value === qs.get('want'));
-    if (type) type.checked = true;
+    if (type) { type.checked = true; type.dispatchEvent(new Event('change', { bubbles: true })); }
     if (want) { want.checked = true; want.closest('details').open = true; }
   }
 
@@ -468,6 +468,13 @@
   guests.addEventListener('input', updateGuests);
   updateGuests();
 
+  // Company and city only matter for business events.
+  const BIZ = ['Korporatīvais pasākums', 'Ziemassvētku ballīte', 'Apmācības'];
+  const biz = form.querySelector('[data-biz]');
+  const syncBiz = () => { biz.hidden = !BIZ.includes(form.querySelector('[name="type"]:checked')?.value); };
+  form.addEventListener('change', (e) => { if (e.target.name === 'type') syncBiz(); });
+  syncBiz();
+
   const say = (text, tone) => {
     status.textContent = text;
     status.dataset.tone = tone || '';
@@ -515,6 +522,8 @@
       phone,
       email,
       type: data.get('type'),
+      company: biz.hidden ? '' : data.get('company'),
+      city: biz.hidden ? '' : data.get('city'),
       wants: data.getAll('want'),
       date: data.get('date') ? String(data.get('date')).split('-').reverse().join('.') : '',
       guests: guestsOut.textContent,
@@ -540,6 +549,7 @@
       if (!res.ok) throw new Error(res.status);
       form.reset();
       updateGuests();
+      syncBiz();
       say('Paldies! Pieteikums ir saņemts, drīz sazināsimies. 🎉', 'ok');
       window.impTrack?.('Lead');
       const r = btn.getBoundingClientRect();

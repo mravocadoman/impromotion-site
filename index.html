@@ -540,6 +540,10 @@
               <label><input type="radio" name="type" value="Cits"><span>Cits</span></label>
             </div>
           </fieldset>
+          <div class="brief__row brief__row--even" data-biz>
+            <label class="field"><span>Uzņēmums</span><input type="text" name="company" autocomplete="organization" enterkeyhint="next" placeholder="Uzņēmuma nosaukums" maxlength="120"></label>
+            <label class="field"><span>Pilsēta</span><input type="text" name="city" autocomplete="address-level2" enterkeyhint="next" placeholder="Piemēram, Rīga" maxlength="60"></label>
+          </div>
           <div class="brief__row">
             <label class="field"><span>Datums</span><input type="date" name="date"></label>
             <label class="field field--range"><span>Viesu skaits: <output id="guests-out">60</output> <em id="guests-mood">(kārtīga balle)</em></span><input type="range" name="guests" min="10" max="400" step="10" value="60" id="guests"></label>
@@ -642,7 +646,7 @@
   </dialog>
 
   <canvas class="confetti" id="confetti" aria-hidden="true"></canvas>
-  <script src="main.js?v=20261108b" defer></script>
+  <script src="main.js?v=20261218" defer></script>
   <script src="/assets/track.js?v=20261109" defer></script>
 </body>
 </html>

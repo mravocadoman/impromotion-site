@@ -81,7 +81,7 @@ export function crmPanel({ inquiries, candidates, cast = {}, clicks = [] }, mark
     const next = NEXT[i.status];
     return `<article class="kcard${waiting ? ' kcard--late' : ''}" draggable="true" data-inq="${i.id}" tabindex="0">
       <strong>${esc(i.event_date ? dmy(i.event_date) : i.date_text || 'bez datuma')} · ${esc(i.event_type || 'Pasākums')}</strong>
-      <span>${esc(i.name || 'bez vārda')}${i.guests ? ` · ${i.guests} viesi` : ''}</span>
+      <span>${esc(i.name || 'bez vārda')}${i.company ? ` · ${esc(i.company)}` : ''}${i.guests ? ` · ${i.guests} viesi` : ''}</span>
       <span class="kcard__chips">${waiting ? `<em class="kcard__late">⏰ gaida ${daysSince(i.created_at)} d.</em>` : ''}${e.price != null ? `<em>~${eur(e.price)}</em>` : ''}${lineup ? `<em>🎭 ${lineup}</em>` : ''}${i.source ? `<em>🔗 ${esc(i.source)}</em>` : ''}${i.draft_at && i.status === 'jauns' ? '<em>✉️ melnraksts</em>' : ''}${i.offer_sent_at && i.status === 'piedāvājums' ? '<em>📄 nosūtīts</em>' : ''}${reviewDue(i) ? '<em class="kcard__late">⭐ lūgt atsauksmi</em>' : ''}${i.feedback ? `<em>💬 ${'★'.repeat(i.feedback.overall)}</em>` : ''}</span>
       <span class="kcard__actions">${next ? `<button class="btn btn--ghost btn--sm" type="button" data-move="${i.id}" data-to="${next[0]}">${next[1]}</button>` : ''}<button class="link-btn" type="button" data-del-inq="${i.id}">dzēst</button></span>
     </article>`;
@@ -124,7 +124,7 @@ function detail(i, cands, lineup) {
   const free = (c) => (c.available === false ? `<span class="crm-no">✗ ${isFem(c.name) ? 'aizņemta' : 'aizņemts'}</span>` : c.available ? `<span class="crm-yes">✓ ${isFem(c.name) ? 'brīva' : 'brīvs'}</span>` : '<span class="muted">datums nav zināms</span>');
   return `<p class="eyebrow eyebrow--yellow">${esc(CRM_STATUS[i.status])}</p>
     <h2 class="h2">${esc(i.event_date ? dmy(i.event_date) : i.date_text || 'bez datuma')} · ${esc(i.event_type || 'Pasākums')}</h2>
-    <p><strong>${esc(i.name || 'bez vārda')}</strong>${i.email ? ` · <a href="mailto:${esc(i.email)}">${esc(i.email)}</a>` : ''}${i.phone ? ` · <a href="tel:${esc(i.phone)}">${esc(i.phone)}</a>` : ''} <span class="muted small">· ienāca ${esc(new Date(i.created_at).toLocaleDateString('lv-LV'))}</span></p>
+    <p><strong>${esc(i.name || 'bez vārda')}</strong>${i.company ? ` · 🏢 ${esc(i.company)}` : ''}${i.city ? ` · 📍 ${esc(i.city)}` : ''}${i.email ? ` · <a href="mailto:${esc(i.email)}">${esc(i.email)}</a>` : ''}${i.phone ? ` · <a href="tel:${esc(i.phone)}">${esc(i.phone)}</a>` : ''} <span class="muted small">· ienāca ${esc(new Date(i.created_at).toLocaleDateString('lv-LV'))}</span></p>
     <div class="app-card__meta">
       ${i.guests ? `<span>👥 ${i.guests} viesi</span>` : ''}${i.people ? `<span>${esc(i.people)} izpild.</span>` : ''}${i.budget_label ? `<span>💶 ${esc(i.budget_label)}</span>` : ''}${i.level ? `<span>līmenis: ${esc(i.level)}</span>` : ''}
       ${i.wants.map((w) => `<span>${esc(w)}</span>`).join('')}${i.source ? `<span>🔗 ${esc(i.source)}</span>` : ''}${i.draft_at ? '<span>✉️ atbilde Gmail melnrakstos</span>' : ''}

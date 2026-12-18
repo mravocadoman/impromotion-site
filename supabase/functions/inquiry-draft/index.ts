@@ -35,7 +35,7 @@ Deno.serve(async (req) => {
   const { data: cands } = await sb.rpc('inquiry_candidates', { p_id: id });
   const free = (cands ?? []).filter((c: { available: boolean | null }) => c.available !== false).length;
   const facts = {
-    vārds: i.name, pasākums: i.event_type, interesē: i.wants, datums: i.date_text, viesi: i.guests,
+    vārds: i.name, uzņēmums: i.company, pilsēta: i.city, pasākums: i.event_type, interesē: i.wants, datums: i.date_text, viesi: i.guests,
     cik_izpildītāju: i.people, budžets: i.budget_label, līmenis: i.level, klienta_izvēlētie_aktieri: i.shortlist,
     ziņa: i.message, brīvi_piemēroti_aktieri_datumā: i.event_date ? free : 'datums nav zināms',
   };
