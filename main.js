@@ -509,8 +509,9 @@
     const bad = [];
     let why = '';
     if (!nameEl.value.trim()) { bad.push(nameEl); why = 'Ierakstiet savu vārdu.'; }
-    if (!phone && !email) { bad.push(phoneEl, emailEl); why = why ? 'Ierakstiet vārdu un tālruni vai e-pastu.' : 'Norādiet tālruni vai e-pastu, lai varam ar jums sazināties.'; }
-    else if (email && !emailEl.checkValidity()) { bad.push(emailEl); why ||= 'Pārbaudiet e-pasta adresi.'; }
+    // Latvian numbers only (8 digits, 2… or 6…): keeps out spam and fake leads. The n8n gate checks it too.
+    if (!/^[26]\d{7}$/.test(phone.replace(/[\s().\-\/]/g, '').replace(/^(\+|00)?371/, ''))) { bad.push(phoneEl); why = why ? 'Ierakstiet vārdu un Latvijas tālruņa numuru.' : 'Ierakstiet Latvijas tālruņa numuru, piemēram, 20 123 456.'; }
+    if (email && !emailEl.checkValidity()) { bad.push(emailEl); why ||= 'Pārbaudiet e-pasta adresi.'; }
     if (bad.length) {
       bad.forEach((el) => el.classList.add('is-invalid'));
       bad[0].focus();

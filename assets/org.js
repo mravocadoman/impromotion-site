@@ -58,11 +58,11 @@
   // Messages follow the page language (the English landing page sets <html lang="en">).
   const EN = document.documentElement.lang === 'en';
   const T = EN ? {
-    name: 'Please enter your name.', both: 'Please enter your name and a phone number or e-mail.', contact: 'Please add a phone number or e-mail so we can reach you.',
+    name: 'Please enter your name.', both: 'Please enter your name and a Latvian phone number.', contact: 'Please enter a Latvian phone number, e.g. 20 123 456.',
     email: 'Please check the e-mail address.', sending: 'Sending…', ok: 'Thank you! We got your request and will be in touch soon. 🎉',
     fail: 'Sending failed. Please message us on WhatsApp or at hello@impromotion.lv.',
   } : {
-    name: 'Ierakstiet savu vārdu.', both: 'Ierakstiet vārdu un tālruni vai e-pastu.', contact: 'Norādiet tālruni vai e-pastu, lai varam ar jums sazināties.',
+    name: 'Ierakstiet savu vārdu.', both: 'Ierakstiet vārdu un Latvijas tālruņa numuru.', contact: 'Ierakstiet Latvijas tālruņa numuru, piemēram, 20 123 456.',
     email: 'Pārbaudiet e-pasta adresi.', sending: 'Sūtām…', ok: 'Paldies! Pieteikums ir saņemts, drīz sazināsimies. 🎉',
     fail: 'Neizdevās nosūtīt. Lūdzu, rakstiet mums WhatsApp vai uz hello@impromotion.lv.',
   };
@@ -79,8 +79,9 @@
     const bad = [];
     let why = '';
     if (!nameEl.value.trim()) { bad.push(nameEl); why = T.name; }
-    if (!phone && !email) { bad.push(phoneEl, emailEl); why = why ? T.both : T.contact; }
-    else if (email && !emailEl.checkValidity()) { bad.push(emailEl); why ||= T.email; }
+    // Latvian numbers only (8 digits, 2… or 6…): keeps out spam and fake leads. The n8n gate checks it too.
+    if (!/^[26]\d{7}$/.test(phone.replace(/[\s().\-\/]/g, '').replace(/^(\+|00)?371/, ''))) { bad.push(phoneEl); why = why ? T.both : T.contact; }
+    if (email && !emailEl.checkValidity()) { bad.push(emailEl); why ||= T.email; }
     if (bad.length) {
       bad.forEach((el) => el.classList.add('is-invalid'));
       bad[0].focus();
