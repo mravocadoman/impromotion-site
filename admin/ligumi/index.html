@@ -142,7 +142,7 @@
             ${d.type === 'company' ? f('company', 'Uzņēmums') + f('reg_no', 'Reģ. Nr.') + f('vat_no', 'PVN Nr. (ja ir)') + f('name', 'Kas paraksta (vārds, uzvārds)', 'half') : f('name', 'Vārds, uzvārds', 'half') + f('personal_code', 'Personas kods (nav obligāts)')}
             ${f('address', 'Adrese', 'wide')}${f('email', 'E-pasts')}${f('phone', 'Tālrunis')}
           </div>
-          ${d.kind === 'performer' ? `<h2>2. Papildu informācija</h2><div class="grid">${f('date_signed', 'Līguma datums', '', 'date')}<label class="half">Iepriekšējie klienti (1. pielikums), katrs savā rindā: klients; kontaktpersona; pēdējā sadarbība<textarea data-k="prior_clients" rows="3">${esc(d.prior_clients)}</textarea></label></div>` : `<h2>2. Pasākums un cena</h2>
+          ${d.kind === 'performer' ? `<h2>2. Papildu informācija</h2><div class="grid">${f('date_signed', 'Līguma datums', '', 'date')}<label>Honorārs<select data-k="fee"><option value="" ${d.fee === 'fixed' ? '' : 'selected'}>procentu shēma (35/25/10 %)</option><option value="fixed" ${d.fee === 'fixed' ? 'selected' : ''}>fiksēts honorārs piedāvājumā</option></select></label><label>Klientu un foto noteikumi<select data-k="terms"><option value="" ${d.terms === 'soft' ? '' : 'selected'}>standarta</option><option value="soft" ${d.terms === 'soft' ? 'selected' : ''}>maigāki: 12 mēn., līgumsods 35 %, bez reklāmām</option></select></label><label class="half">Iepriekšējie klienti (1. pielikums), katrs savā rindā: klients; kontaktpersona; pēdējā sadarbība<textarea data-k="prior_clients" rows="3">${esc(d.prior_clients)}</textarea></label></div>` : `<h2>2. Pasākums un cena</h2>
           <label>Pieprasījums no CRM<select data-k="inquiry"><option value="">nav piesaistīts</option>${(inqs || []).map((i) => `<option value="${i.id}" ${row.inquiry_id === i.id ? 'selected' : ''}>${esc(dmy(i.event_date) || 'bez datuma')} · ${esc(i.name || '')} · ${esc(i.event_type || '')}</option>`).join('')}</select></label>
           <div class="grid">
             ${f('event', 'Pasākums')}${f('date', 'Datums', '', 'date')}${f('time', 'Laiks, piem. 19:00-23:00')}
@@ -185,6 +185,7 @@
       if (t.dataset.k === 'type') { d.type = t.value; return render(); }
       if (t.dataset.k === 'kind') { d.kind = t.value; if (!row.id) row.number = null, row.number = number(); return render(); }
       if (t.dataset.k === 'vat') { d.vat = !!t.value; return render(); }
+      if (t.dataset.k === 'fee' || t.dataset.k === 'terms') { d[t.dataset.k] = t.value; return render(); }
       if (t.dataset.k === 'inquiry') { row.inquiry_id = t.value || null; fromInquiry((inqs || []).find((i) => i.id === t.value)); return render(); }
     });
     app.addEventListener('click', async (e) => {
