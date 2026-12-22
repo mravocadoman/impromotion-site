@@ -75,7 +75,7 @@
     let S = {};
     async function load() {
       const [inv, con, inq, bk, act] = await Promise.all([
-        sb.from('invoices').select('*').order('created_at', { ascending: false }),
+        sb.from('invoices').select('*').is('deleted_at', null).order('created_at', { ascending: false }),
         sb.from('contracts').select('*').order('created_at', { ascending: false }),
         sb.from('inquiries').select('id, name, event_type, event_date, status, price_eur, offer').in('status', ['piedāvājums', 'apstiprināts', 'notika']),
         sb.from('bookings').select('id, actor_id, day, title, client, status, actor_fee_eur, inquiry_id, actors(full_name)').in('status', ['confirmed', 'done']),
@@ -114,7 +114,7 @@
         <td><div class="acts">${x.file_url ? `<a class="btn btn--ghost btn--sm" href="${esc(x.file_url)}" target="_blank" rel="noopener">Fails</a>` : ''}
           ${!x.sent_on && x.direction === 'out' ? `<button class="btn btn--ghost btn--sm" data-mark="sent_on" data-id="${x.id}">Nosūtīts</button>` : ''}
           ${!x.paid_on ? `<button class="btn btn--yellow btn--sm" data-mark="paid_on" data-id="${x.id}">Apmaksāts</button>` : ''}
-          <button class="btn btn--ghost btn--sm" data-edit-inv="${x.id}">Labot</button></div></td></tr>`; };
+          <button class="btn btn--ghost btn--sm" data-edit-inv="${x.id}">Labot</button><button class="btn btn--ghost btn--sm" data-del-inv="${x.id}" title="Dzēst">🗑</button></div></td></tr>`; };
       const table = (l, empty) => l.length ? `<div class="table-wrap"><table><thead><tr><th>Nr.</th><th>Kam</th><th class="n">Summa</th><th>Veids</th><th>Izrakstīts</th><th>Statuss</th><th></th></tr></thead><tbody>${l.map(row).join('')}</tbody></table></div>` : `<p class="empty">${empty}</p>`;
       const con = new Map(S.con.map((c) => [c.actor_id, c]));
 
@@ -158,6 +158,14 @@
           </tbody></table></div>` : '<p class="empty">Vēl nav neviena līguma ar klientu. Ielīmē klienta datus, un līgums sagatavosies pats.</p>'}</section>`;
     }
 
+    // Delete an invoice record. One synced from stonksms is only hidden, so the nightly sync does not bring it back.
+    async function delInv(x) {
+      if (!confirm(`Dzēst rēķinu ${x.number || ''} (${x.party}, ${eur(x.amount_eur)})? Pats rēķins stonksms, Abillio vai Drive paliek.`)) return false;
+      const { error } = x.stonks_id ? await sb.from('invoices').update({ deleted_at: new Date().toISOString() }).eq('id', x.id) : await sb.from('invoices').delete().eq('id', x.id);
+      if (error) { alert(error.message); return false; }
+      load(); return true;
+    }
+
     // One form for both invoice directions.
     function invForm(x) {
       const isOut = x.direction === 'out';
@@ -176,14 +184,12 @@
           <label class="field"><span>Apmaksāts</span><input name="paid_on" type="date" value="${x.paid_on || ''}"></label></div>
         <label class="field"><span>Saite uz failu (Drive, Abillio)</span><input name="file_url" type="url" value="${esc(x.file_url || '')}"></label>
         <label class="field"><span>Piezīmes</span><textarea name="notes" rows="2">${esc(x.notes || '')}</textarea></label>
+        ${x.stonks_id ? '<p class="muted small">Šis rēķins nāk no stonksms: numurs, summa un datumi katru rītu atjaunojas no turienes. Apmaksas datums, ko ieraksti šeit, paliek.</p>' : ''}
         <div class="acts" style="justify-content:space-between">${x.id ? '<button class="link-btn" type="button" data-del-inv>Dzēst</button>' : '<span></span>'}
           <span class="acts"><button class="btn btn--ghost btn--sm" value="cancel" formnovalidate>Atcelt</button><button class="btn btn--yellow btn--sm" value="ok">Saglabāt</button></span></div>
       </form>`;
       dlg.showModal();
-      dlg.querySelector('[data-del-inv]')?.addEventListener('click', async () => {
-        if (!confirm('Dzēst šo rēķina ierakstu? Pats rēķins Abillio vai Drive paliek.')) return;
-        await sb.from('invoices').delete().eq('id', x.id); dlg.close(); load();
-      });
+      dlg.querySelector('[data-del-inv]')?.addEventListener('click', async () => { if (await delInv(x)) dlg.close(); });
       dlg.querySelector('form').addEventListener('submit', async (e) => {
         if (e.submitter?.value !== 'ok') return;
         e.preventDefault();
@@ -222,6 +228,7 @@
       const t = e.target.closest('button'); if (!t) return;
       const d = t.dataset;
       if (d.mark) { await sb.from('invoices').update({ [d.mark]: today }).eq('id', d.id); return load(); }
+      if (d.delInv) return delInv(S.inv.find((x) => x.id === d.delInv));
       if (d.signed) { await sb.from('contracts').update({ signed_on: today }).eq('id', d.signed); return load(); }
       if (d.new) return invForm({ direction: d.new, issued_on: today, due_on: addDays(today, 14) });
       if (d.editInv) return invForm(S.inv.find((x) => x.id === d.editInv));
