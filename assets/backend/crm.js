@@ -149,8 +149,10 @@ function detail(i, cands, lineup) {
     <form class="crm-form" data-inquiry="${i.id}">
       <label class="field"><span>Statuss</span><select name="status">${Object.entries(CRM_STATUS).map(([k, v]) => `<option value="${k}" ${i.status === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
       <label class="field"><span>Datums</span><input type="date" name="event_date" value="${i.event_date || ''}"></label>
-      <label class="field"><span>Cena klientam €</span><input type="number" name="price_eur" min="0" step="10" value="${i.price_eur ?? ''}"></label>
-      <label class="field"><span>Aktieriem €</span><input type="number" name="cost_eur" min="0" step="10" value="${i.cost_eur ?? ''}"></label>
+      <label class="field"><span>Cena klientam €</span><input type="number" name="price_eur" min="0" step="1" value="${i.price_eur ?? ''}"></label>
+      <label class="field"><span>Firma</span><input type="text" name="company" maxlength="200" value="${esc(i.company || '')}"></label>
+      <label class="field"><span>Aktieriem €</span><input type="number" name="cost_eur" min="0" step="1" value="${i.cost_eur ?? ''}" ${i.crew?.length ? 'readonly title="Summa nāk no pasākumu tabulas sadaļā Finanses"' : ''}></label>
+      ${i.crew?.length ? `<p class="small crm-form__wide">Izpildītāji: ${i.crew.map((c) => `${esc(c.n)}${c.fee != null ? ` ${c.fee} €` : ''}`).join(', ')} <span class="muted">(labo sadaļā Finanses)</span></p>` : ''}
       <label class="field crm-form__wide"><span>Piezīmes</span><textarea name="notes" rows="2" maxlength="4000">${esc(i.notes || '')}</textarea></label>
       <div class="row-actions" style="justify-content:flex-start">
         <button class="btn btn--yellow btn--sm" type="submit">Saglabāt</button>
@@ -278,7 +280,7 @@ export function bindCrm(view, getCrm, reload, { modal, body }) {
     const was = getCrm().inquiries.find((x) => x.id === id)?.status;
     const now = fd.get('status');
     if (now !== was && (getCrm().cast?.[id] || []).length && CONFIRM[now] && !confirm(CONFIRM[now])) return;
-    const { error } = await sb.from('inquiries').update({ status: now, event_date: fd.get('event_date') || null, price_eur: num('price_eur'), cost_eur: num('cost_eur'), notes: fd.get('notes').trim() || null }).eq('id', id);
+    const { error } = await sb.from('inquiries').update({ status: now, event_date: fd.get('event_date') || null, price_eur: num('price_eur'), cost_eur: num('cost_eur'), company: fd.get('company').trim() || null, notes: fd.get('notes').trim() || null }).eq('id', id);
     if (error) return toast(error.message, 'error');
     toast('Pieprasījums saglabāts.');
     modal.close();

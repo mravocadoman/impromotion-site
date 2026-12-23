@@ -12,7 +12,8 @@
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,400..800&family=Kalam:wght@400;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/styles.css?v=20261207">
   <style>
-    .fin { display: grid; gap: 22px; }
+    .fin { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; }
+    .fin th.n { text-align: right; }
     .fin-sum { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
     .fin-sum .panel { padding: 18px 20px; }
     .fin-sum strong { display: block; font-size: 1.6rem; font-variant-numeric: tabular-nums; }
@@ -40,6 +41,16 @@
     body.embed .nav { display: none; }
     body.embed .app { padding: 0 0 20px; }
     body.embed .app__wrap { width: 100%; }
+    .led td { vertical-align: top; }
+    .led .month td { color: var(--yellow); font-weight: 700; padding-top: 18px; }
+    .led .total td { font-weight: 700; font-size: 1.05rem; border-bottom: 0; }
+    .led .who { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 4px; }
+    .amt { font: inherit; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--text); background: rgba(255,255,255,.08); border: 1.5px solid transparent; border-radius: 8px; padding: .15em .55em; cursor: pointer; }
+    .amt:hover, .amt:focus-visible { border-color: var(--yellow); }
+    .amt.is-paid { background: var(--yellow); color: #0b0a1f; }
+    .crew-row { display: grid; grid-template-columns: 1.4fr .7fr auto 1.3fr auto; gap: 8px; align-items: center; margin-bottom: 8px; }
+    .crew-row input:not([type=checkbox]), .crew-row select { width: 100%; font: inherit; font-size: 16px; color: var(--text); background: rgba(0,0,0,.25); border: 1.5px solid rgba(255,255,255,.2); border-radius: 10px; padding: .5em .6em; }
+    @media (max-width: 560px) { .crew-row { grid-template-columns: 1.4fr .8fr auto; } }
     @media (max-width: 900px) { .fin-sum { grid-template-columns: repeat(2, 1fr); } }
   </style>
 </head>
@@ -54,6 +65,7 @@
   <script type="module">
     // Finance (admin only): client invoices, performer invoices and signed contracts, plus what is still to bill or pay.
     import { sb, currentProfile } from '/assets/backend/sb.js';
+    import { ledger } from '/assets/backend/ledger.js';
     const root = document.getElementById('fin');
     const dlg = document.getElementById('dlg');
     if (new URLSearchParams(location.search).has('embed')) document.body.classList.add('embed');
@@ -77,7 +89,7 @@
       const [inv, con, inq, bk, act] = await Promise.all([
         sb.from('invoices').select('*').is('deleted_at', null).order('created_at', { ascending: false }),
         sb.from('contracts').select('*').order('created_at', { ascending: false }),
-        sb.from('inquiries').select('id, name, event_type, event_date, status, price_eur, offer').in('status', ['piedāvājums', 'apstiprināts', 'notika']),
+        sb.from('inquiries').select('id, name, event_type, event_date, status, price_eur, offer, company, phone, cost_eur, crew, client_cash, client_paid_on').in('status', ['piedāvājums', 'apstiprināts', 'notika']),
         sb.from('bookings').select('id, actor_id, day, title, client, status, actor_fee_eur, inquiry_id, actors(full_name)').in('status', ['confirmed', 'done']),
         sb.from('actors').select('id, full_name, status').in('status', ['approved', 'pending']).order('full_name'),
       ]);
@@ -90,7 +102,7 @@
     // What the client owes for an event: the saved offer's total (VAT included) or the agreed price + VAT.
     const offerTotal = (i) => {
       if (i.offer?.items?.length) { const net = i.offer.items.reduce((s, it) => s + (Number(it.q) || 0) * (Number(it.p) || 0), 0); return net * (i.offer.vat ? 1.21 : 1); }
-      return i.price_eur ? i.price_eur * 1.21 : null;
+      return i.price_eur ? i.price_eur * (i.client_cash ? 1 : 1.21) : null;
     };
     const state = (x) => x.paid_on ? ['ok', `✓ apmaksāts ${dmy(x.paid_on)}`]
       : x.due_on && daysLate(x.due_on) > 0 ? ['late', `kavēts ${daysLate(x.due_on)} d.`]
@@ -101,10 +113,13 @@
       const inn = S.inv.filter((x) => x.direction === 'in');
       const unpaid = (l) => l.filter((x) => !x.paid_on);
       const sum = (l) => l.reduce((s, x) => s + Number(x.amount_eur || 0), 0);
-      const billed = new Set(out.map((x) => x.inquiry_id).filter(Boolean));
+      const L = S.led = ledger(S.inq.filter((i) => ['apstiprināts', 'notika'].includes(i.status)), S.bk, S.inv);
+      const past = (l) => l.e.event_date && l.e.event_date <= today;
       const invoicedBk = new Set(inn.map((x) => x.booking_id).filter(Boolean));
-      const toBill = S.inq.filter((i) => ['apstiprināts', 'notika'].includes(i.status) && !billed.has(i.id));
-      const toPay = S.bk.filter((b) => b.actor_fee_eur && !invoicedBk.has(b.id));
+      const toBill = L.filter((l) => !l.inv.length && !l.e.client_cash && !l.paid).map((l) => l.e);
+      const cashIn = L.filter((l) => !l.inv.length && l.e.client_cash && !l.paid && past(l));
+      const crewDue = L.filter(past).flatMap((l) => l.crew.map((c, k) => ({ l, c, k }))).filter(({ c }) => c.fee && !c.bill && !c.paid);
+      const toPay = S.bk.filter((b) => !b.inquiry_id && b.actor_fee_eur && !invoicedBk.has(b.id));
       const month = today.slice(0, 7);
       const late = unpaid(out).filter((x) => x.due_on && daysLate(x.due_on) > 0);
 
@@ -121,15 +136,22 @@
       root.innerHTML = `
         <div class="app__intro"><h1 class="h2">Finanses</h1><p class="muted small">Rēķini klientiem, izpildītāju rēķini un parakstītie līgumi. Summas ar PVN, ja tas ir.</p></div>
         <div class="fin-sum">
-          <div class="panel"><strong>${eur(sum(unpaid(out)))}</strong><span>jāsaņem no klientiem (${unpaid(out).length})</span></div>
+          <div class="panel"><strong>${eur(sum(unpaid(out)) + cashIn.reduce((s, l) => s + (l.e.price_eur || 0), 0))}</strong><span>jāsaņem no klientiem (${unpaid(out).length + cashIn.length})</span></div>
           <div class="panel ${late.length ? 'warn' : ''}"><strong>${eur(sum(late))}</strong><span>no tā kavēts (${late.length})</span></div>
-          <div class="panel"><strong>${eur(sum(unpaid(inn)) + toPay.reduce((s, b) => s + b.actor_fee_eur, 0))}</strong><span>jāsamaksā izpildītājiem (${unpaid(inn).length + toPay.length})</span></div>
-          <div class="panel"><strong>${eur(sum(out.filter((x) => (x.paid_on || '').startsWith(month))))}</strong><span>saņemts šomēnes</span></div>
+          <div class="panel"><strong>${eur(sum(unpaid(inn)) + toPay.reduce((s, b) => s + b.actor_fee_eur, 0) + crewDue.reduce((s, x) => s + Number(x.c.fee), 0))}</strong><span>jāsamaksā izpildītājiem (${unpaid(inn).length + toPay.length + crewDue.length})</span></div>
+          <div class="panel"><strong>${eur(sum(out.filter((x) => (x.paid_on || '').startsWith(month))) + L.filter((l) => !l.inv.length && (l.paid || '').startsWith(month)).reduce((s, l) => s + (offerTotal(l.e) || 0), 0))}</strong><span>saņemts šomēnes</span></div>
         </div>
 
-        ${toBill.length || toPay.length ? `<section class="panel"><h2 class="panel__title">Vēl jāizdara</h2><div class="table-wrap"><table><tbody>
+        <section class="panel"><h2 class="panel__title">Pasākumi un peļņa <button class="btn btn--yellow btn--sm" data-new-ev>+ Pasākums</button></h2>
+          <p class="muted small"><span class="amt is-paid">Dzeltens</span> = samaksāts. Rēķinu apmaksa atzīmējas pati no bankas, bet skaidru naudu atzīmē, uzklikšķinot uz summas.</p>${ledgerTable(L)}</section>
+
+        ${toBill.length || toPay.length || cashIn.length || crewDue.length ? `<section class="panel"><h2 class="panel__title">Vēl jāizdara</h2><div class="table-wrap"><table><tbody>
           ${toBill.map((i) => `<tr><td>🧾 Izrakstīt rēķinu</td><td><strong>${esc(i.name || '')}</strong> · ${esc(i.event_type || 'Pasākums')} ${dmy(i.event_date)}</td><td class="n">${offerTotal(i) != null ? eur(offerTotal(i)) : '<span class="muted">cena nav norādīta</span>'}</td>
             <td><div class="acts"><button class="btn btn--yellow btn--sm" data-bill="${i.id}">Pievienot rēķinu</button></div></td></tr>`).join('')}
+          ${cashIn.map((l) => `<tr><td>💵 Saņemt skaidrā</td><td><strong>${esc(l.e.name || '')}</strong> · ${esc(l.e.event_type || 'Pasākums')} ${dmy(l.e.event_date)}</td><td class="n">${eur(l.e.price_eur)}</td>
+            <td><div class="acts"><button class="btn btn--yellow btn--sm" data-ev-client="${l.e.id}">Saņemts</button></div></td></tr>`).join('')}
+          ${crewDue.map(({ l, c, k }) => `<tr><td>${c.cash ? '💵 Samaksāt skaidrā' : '💸 Gaidām rēķinu'}</td><td><strong>${esc(c.n)}</strong> · ${esc(l.e.company || l.e.name || '')} ${dmy(l.e.event_date)}</td><td class="n">${eur(c.fee)}</td>
+            <td><div class="acts"><button class="btn btn--yellow btn--sm" ${c.cash ? `data-ev-crew="${l.e.id}:${k}">Samaksāts` : `data-crew-bill="${l.e.id}:${k}">Pievienot rēķinu`}</button></div></td></tr>`).join('')}
           ${toPay.map((b) => `<tr><td>💸 Gaidām rēķinu</td><td><strong>${esc(b.actors?.full_name || '?')}</strong> · ${esc(b.title || '')} ${dmy(b.day)}</td><td class="n">${eur(b.actor_fee_eur)}</td>
             <td><div class="acts"><button class="btn btn--yellow btn--sm" data-payin="${b.id}">Pievienot rēķinu</button></div></td></tr>`).join('')}
         </tbody></table></div></section>` : ''}
@@ -156,6 +178,69 @@
             <td>${c.signed_on ? `<span class="chip chip--ok">✓ parakstīts ${dmy(c.signed_on)}</span>` : c.sent_on ? `<span class="chip chip--sent">nosūtīts ${dmy(c.sent_on)}</span>` : '<span class="chip chip--draft">melnraksts</span>'}</td>
             <td><div class="acts"><a class="btn btn--ghost btn--sm" href="/admin/ligumi/?id=${c.id}" target="_top">Atvērt</a></div></td></tr>`).join('')}
           </tbody></table></div>` : '<p class="empty">Vēl nav neviena līguma ar klientu. Ielīmē klienta datus, un līgums sagatavosies pats.</p>'}</section>`;
+    }
+
+    // One row per event, like the spreadsheet it replaces: client price, who performed for how much, what is left.
+    const short = (n) => (n == null ? '?' : `${Number(n).toLocaleString('lv-LV')} €`);
+    function ledgerTable(L) {
+      if (!L.length) return '<p class="empty">Šeit parādās apstiprinātie un notikušie pasākumi.</p>';
+      const profit = (l) => l.reduce((s, x) => s + (x.profit || 0), 0);
+      const mon = (l) => (l.e.event_date ? new Date(l.e.event_date + 'T12:00').toLocaleDateString('lv-LV', { month: 'long', year: 'numeric' }) : 'Bez datuma');
+      let last = '';
+      return `<div class="table-wrap"><table class="led"><thead><tr><th>Datums</th><th>Klients</th><th>Firma</th><th class="n">Klientam</th><th>Izpildītāji un honorāri</th><th class="n">Peļņa</th><th></th></tr></thead><tbody>${L.map((l) => {
+        const m = mon(l); const head = m === last ? '' : `<tr class="month"><td colspan="5">${m}</td><td class="n">${short(profit(L.filter((x) => mon(x) === m)))}</td><td></td></tr>`; last = m;
+        return `${head}<tr><td>${dmy(l.e.event_date)}</td><td><strong>${esc(l.e.name || '')}</strong></td><td>${esc(l.e.company || '')}</td>
+          <td class="n"><button class="amt ${l.paid ? 'is-paid' : ''}" data-ev-client="${l.e.id}" title="${l.paid ? `Samaksāts ${dmy(l.paid)}` : 'Nav samaksāts'}">${short(l.e.price_eur)}</button><br><span class="muted small">${l.e.client_cash ? '💵 skaidrā' : '+ PVN'}${l.inv.length ? ` · ${esc(l.inv.map((x) => x.number || 'rēķins').join(', '))}` : l.e.client_cash ? '' : ' · nav rēķina'}</span></td>
+          <td>${l.crew.map((c, k) => `<div class="who"><span>${esc(c.n)}${c.cash ? ' <span class="muted small">💵 skaidrā</span>' : ''}</span><button class="amt ${c.paid ? 'is-paid' : ''}" data-ev-crew="${l.e.id}:${k}" title="${c.paid ? `Samaksāts ${dmy(c.paid)}` : 'Nav samaksāts'}">${short(c.fee)}</button></div>`).join('') || `<span class="muted small">nav pievienoti${l.fees ? `, plānots ${short(l.fees)}` : ''}</span>`}</td>
+          <td class="n"><strong>${short(l.profit)}</strong></td><td><div class="acts"><button class="btn btn--ghost btn--sm" data-edit-ev="${l.e.id}">Labot</button></div></td></tr>`; }).join('')}
+        <tr class="total"><td colspan="5">Kopā</td><td class="n">${short(profit(L))}</td><td></td></tr></tbody></table></div>`;
+    }
+    const plain = (c) => ({ n: c.n, fee: c.fee ?? null, cash: !!c.cash, paid_on: c.paid_on || null, inv: c.inv || null });
+    const upd = async (table, row, id) => { const { error } = await sb.from(table).update(row).eq('id', id); if (error) alert(error.message); return load(); };
+
+    function evForm(l) {
+      const e = l.e; const ins = S.inv.filter((x) => x.direction === 'in'); const outs = S.inv.filter((x) => x.direction === 'out' && (!x.inquiry_id || x.inquiry_id === e.id));
+      const opt = (x, on) => `<option value="${x.id}" ${on ? 'selected' : ''}>${esc(`${x.party} ${x.number || ''} · ${short(x.amount_eur)}`)}</option>`;
+      const crewRow = (c = {}) => `<div class="crew-row"><input name="c_n" list="ppl" placeholder="Vārds" aria-label="Izpildītājs" value="${esc(c.n || '')}"><input name="c_fee" type="number" min="0" step="0.01" placeholder="€" aria-label="Honorārs" value="${c.fee ?? ''}">
+        <label class="small"><input type="checkbox" name="c_cash" ${c.cash ? 'checked' : ''}> skaidrā</label><select name="c_inv" aria-label="Izpildītāja rēķins"><option value="">Rēķins: atrast pašam</option>${ins.map((x) => opt(x, x.id === c.inv)).join('')}</select>
+        <button class="link-btn" type="button" data-crew-del aria-label="Noņemt">✕</button><input type="hidden" name="c_paid" value="${c.paid_on || ''}"></div>`;
+      dlg.innerHTML = `<form method="dialog"><h2 class="h2" style="font-size:1.5rem">${e.id ? 'Pasākums' : 'Jauns pasākums'}</h2>
+        <div class="row2"><label class="field"><span>Datums</span><input name="event_date" type="date" required value="${e.event_date || ''}"></label><label class="field"><span>Klients</span><input name="name" required maxlength="120" value="${esc(e.name || '')}"></label></div>
+        <div class="row2"><label class="field"><span>Firma</span><input name="company" maxlength="200" value="${esc(e.company || '')}"></label><label class="field"><span>Cena klientam bez PVN, €</span><input name="price_eur" type="number" min="0" step="1" value="${e.price_eur ?? ''}"></label></div>
+        <label class="small"><input type="checkbox" name="client_cash" ${e.client_cash ? 'checked' : ''}> Klients maksā skaidrā naudā, bez rēķina</label>
+        <label class="field"><span>Rēķins klientam</span><select name="out"><option value="">Nav vai atrast pašam</option>${outs.map((x) => opt(x, x.inquiry_id === e.id && !!e.id)).join('')}</select></label>
+        <div><p class="small"><strong>Izpildītāji</strong></p><datalist id="ppl">${[...new Set([...S.act.map((a) => a.full_name), ...S.con.filter((c) => c.kind === 'Sadarbības līgums ar izpildītāju').map((c) => c.party)])].map((n) => `<option value="${esc(n)}">`).join('')}</datalist>
+          <div id="crew">${(l.crew.length ? l.crew : [{}]).map(crewRow).join('')}</div><button class="btn btn--ghost btn--sm" type="button" data-crew-add>+ Izpildītājs</button></div>
+        <div class="acts" style="justify-content:space-between">${e.id ? '<button class="link-btn" type="button" data-copy-ev>+ Vēl viens pasākums šim klientam</button>' : '<span></span>'}
+          <span class="acts"><button class="btn btn--ghost btn--sm" value="cancel" formnovalidate>Atcelt</button><button class="btn btn--yellow btn--sm" value="ok">Saglabāt</button></span></div></form>`;
+      if (!dlg.open) dlg.showModal();
+      const form = dlg.querySelector('form');
+      form.addEventListener('click', (ev) => {
+        if (ev.target.closest('[data-crew-add]')) form.querySelector('#crew').insertAdjacentHTML('beforeend', crewRow());
+        ev.target.closest('[data-crew-del]')?.closest('.crew-row').remove();
+        if (ev.target.closest('[data-copy-ev]')) evForm({ e: { name: e.name, phone: e.phone, event_date: e.event_date }, crew: [] });
+      });
+      form.addEventListener('submit', async (ev) => {
+        if (ev.submitter?.value !== 'ok') return;
+        ev.preventDefault();
+        const v = (n) => form.elements[n].value.trim();
+        const crew = [...form.querySelectorAll('.crew-row')].map((r) => { const g = (n) => r.querySelector(`[name=${n}]`); return plain({ n: g('c_n').value.trim(), fee: g('c_fee').value === '' ? null : Number(g('c_fee').value), cash: g('c_cash').checked, inv: g('c_inv').value, paid_on: g('c_paid').value }); }).filter((c) => c.n);
+        const row = { event_date: v('event_date'), name: v('name'), company: v('company') || null, price_eur: v('price_eur') === '' ? null : Math.round(Number(v('price_eur'))), client_cash: form.elements.client_cash.checked, crew };
+        if (crew.length) row.cost_eur = Math.round(crew.reduce((s, c) => s + (c.fee || 0), 0));
+        ev.submitter.disabled = true;
+        // No e-mail on a hand-made event, so the automatic reply draft is not triggered.
+        const { data, error } = e.id ? await sb.from('inquiries').update(row).eq('id', e.id).select('id').single()
+          : await sb.from('inquiries').insert({ ...row, phone: e.phone || null, status: row.event_date <= today ? 'notika' : 'apstiprināts', wants: [] }).select('id').single();
+        if (error) { ev.submitter.disabled = false; return alert(error.message); }
+        const pick = v('out'); const had = S.inv.filter((x) => x.direction === 'out' && x.inquiry_id === data.id);
+        // Changing the choice moves the link; an event with several invoices keeps the others.
+        const old = had[had.length - 1]?.id || '';
+        if (pick !== old && !had.some((x) => x.id === pick)) {
+          const res = [old && await sb.from('invoices').update({ inquiry_id: null }).eq('id', old), pick && await sb.from('invoices').update({ inquiry_id: data.id }).eq('id', pick)].find((x) => x?.error);
+          if (res) alert(res.error.message);
+        }
+        dlg.close(); load();
+      });
     }
 
     // Delete an invoice record. One synced from stonksms or e-mail is only hidden, so the daily sync does not bring it back.
@@ -228,6 +313,16 @@
       const t = e.target.closest('button'); if (!t) return;
       const d = t.dataset;
       if (d.mark) { await sb.from('invoices').update({ [d.mark]: today }).eq('id', d.id); return load(); }
+      if (d.newEv !== undefined) return evForm({ e: { event_date: today }, crew: [] });
+      if (d.editEv) return evForm(S.led.find((l) => l.e.id === d.editEv));
+      if (d.evClient) { const l = S.led.find((x) => x.e.id === d.evClient);
+        if (l.inv.length) return invForm(l.inv.find((x) => !x.paid_on) || l.inv[0]);
+        if (!l.e.client_cash && !l.paid) { if (!confirm('Šim pasākumam nav rēķina. Vai tiešām atzīmēt kā samaksātu?')) return; }
+        return upd('inquiries', { client_paid_on: l.paid ? null : today }, l.e.id); }
+      if (d.evCrew || d.crewBill) { const [id, k] = (d.evCrew || d.crewBill).split(':'); const l = S.led.find((x) => x.e.id === id); const c = l.crew[k];
+        if (c.bill) return invForm(c.bill);
+        if (d.crewBill) return invForm({ direction: 'in', inquiry_id: id, booking_id: c.booking, party: c.n, amount_eur: c.fee, method: 'pārskaitījums', issued_on: today, notes: `${l.e.company || l.e.name || ''} ${dmy(l.e.event_date)}` });
+        return upd('inquiries', { crew: l.crew.map((x, n) => plain(n === Number(k) ? { ...x, paid_on: x.paid_on ? null : today } : x)) }, id); }
       if (d.delInv) return delInv(S.inv.find((x) => x.id === d.delInv));
       if (d.signed) { await sb.from('contracts').update({ signed_on: today }).eq('id', d.signed); return load(); }
       if (d.new) return invForm({ direction: d.new, issued_on: today, due_on: addDays(today, 14) });
