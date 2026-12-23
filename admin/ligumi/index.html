@@ -19,13 +19,13 @@
     .bar button { font: inherit; font-weight: 700; border: 0; border-radius: 99px; padding: .55em 1.2em; cursor: pointer; background: var(--yellow); color: var(--ink); }
     .bar button.ghost { background: transparent; color: #fff; border: 1.5px solid rgba(255,255,255,.4); }
     .bar .status { margin-left: auto; font-size: .9rem; opacity: .8; }
-    .data { width: min(210mm, 100% - 24px); margin: 20px auto 0; background: #fff; border-radius: 14px; padding: 18px 20px; display: grid; gap: 12px; }
+    .data { width: min(210mm, 100% - 24px); margin: 20px auto 0; background: #fff; border-radius: 14px; padding: 18px 20px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
     .data h2 { margin: 0; font-size: 1.1rem; }
-    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; gap: 10px; }
     .grid .wide { grid-column: span 3; }
     .grid .half { grid-column: span 2; }
-    label { display: grid; gap: 4px; font-size: .8rem; font-weight: 700; color: var(--muted); }
-    input, select, textarea { font: inherit; font-weight: 400; font-size: max(16px, .95rem); color: var(--ink); border: 1.5px solid #d6d3df; border-radius: 10px; padding: .5em .7em; background: #fff; }
+    label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; font-size: .8rem; font-weight: 700; color: var(--muted); }
+    input, select, textarea { width: 100%; min-width: 0; font: inherit; font-weight: 400; font-size: max(16px, .95rem); color: var(--ink); border: 1.5px solid #d6d3df; border-radius: 10px; padding: .5em .7em; background: #fff; }
     textarea { resize: vertical; }
     .paste { background: #fffbea; border: 1.5px dashed var(--yellow); }
     .hint { font-size: .8rem; color: var(--muted); margin: 0; }
@@ -51,7 +51,7 @@
       .bar, .data { display: none !important; }
       .sheet { width: auto; margin: 0; box-shadow: none; }
     }
-    @media (max-width: 700px) { .grid { grid-template-columns: 1fr; } .grid .wide, .grid .half { grid-column: auto; } .sheet .sig { grid-template-columns: 1fr; } }
+    @media (max-width: 700px) { .grid { grid-template-columns: minmax(0, 1fr); } .grid .wide, .grid .half { grid-column: auto; } .sheet .sig { grid-template-columns: 1fr; } }
   </style>
 </head>
 <body>
@@ -135,10 +135,10 @@
           <p class="hint">Teksts ir iesaldēts ${dmy(row.sent_on)}. Ja kaut kas jāmaina, kamēr neviens nav parakstījis, izlabo un nosūti vēlreiz.</p>` : ''}
           <label>Līguma veids<select data-k="kind"><option value="client" ${d.kind === 'client' ? 'selected' : ''}>Pakalpojuma līgums ar klientu</option><option value="performer" ${d.kind === 'performer' ? 'selected' : ''}>Sadarbības līgums ar izpildītāju</option></select></label>
           <h2>1. Ielīmē ${d.kind === 'performer' ? 'izpildītāja' : 'klienta'} datus</h2>
-          <textarea class="paste" id="paste" rows="4" placeholder="Ielīmē te klienta datus no WhatsApp vai e-pasta: vārds, uzņēmums, reģ. Nr., adrese…"></textarea>
+          <textarea class="paste" id="paste" rows="4" placeholder="Ielīmē te ${d.kind === 'performer' ? 'izpildītāja' : 'klienta'} datus no WhatsApp vai e-pasta: vārds, uzņēmums, reģ. Nr., adrese…"></textarea>
           <p class="hint">Lauki aizpildās paši. Pārbaudi tos: personas kods nav obligāts, ja līgums ir ar uzņēmumu.</p>
           <div class="grid">
-            <label>Klients ir<select data-k="type"><option value="company" ${d.type === 'company' ? 'selected' : ''}>uzņēmums</option><option value="person" ${d.type === 'person' ? 'selected' : ''}>privātpersona</option></select></label>
+            <label>${d.kind === 'performer' ? 'Izpildītājs' : 'Klients'} ir<select data-k="type"><option value="company" ${d.type === 'company' ? 'selected' : ''}>uzņēmums</option><option value="person" ${d.type === 'person' ? 'selected' : ''}>privātpersona</option></select></label>
             ${d.type === 'company' ? f('company', 'Uzņēmums') + f('reg_no', 'Reģ. Nr.') + f('vat_no', 'PVN Nr. (ja ir)') + f('name', 'Kas paraksta (vārds, uzvārds)', 'half') : f('name', 'Vārds, uzvārds', 'half') + f('personal_code', 'Personas kods (nav obligāts)')}
             ${f('address', 'Adrese', 'wide')}${f('email', 'E-pasts')}${f('phone', 'Tālrunis')}
           </div>
