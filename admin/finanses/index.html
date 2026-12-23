@@ -135,7 +135,7 @@
         </tbody></table></div></section>` : ''}
 
         <section class="panel"><h2 class="panel__title">Rēķini klientiem <button class="btn btn--ghost btn--sm" data-new="out">+ Rēķins</button></h2>${table(out, 'Vēl nav neviena rēķina klientam.')}</section>
-        <section class="panel"><h2 class="panel__title">Izpildītāju rēķini <button class="btn btn--ghost btn--sm" data-new="in">+ Rēķins</button></h2>${table(inn, 'Vēl nav neviena izpildītāja rēķina.')}</section>
+        <section class="panel"><h2 class="panel__title">Izpildītāju rēķini <button class="btn btn--ghost btn--sm" data-new="in">+ Rēķins</button></h2>${table(inn, 'Vēl nav neviena izpildītāja rēķina.')}<p class="muted small">Pārsūti izpildītāja rēķinu (PDF) uz hello@impromotion.lv, un nākamajā rītā tas parādīsies šeit.</p></section>
 
         <section class="panel"><h2 class="panel__title">Līgumi ar izpildītājiem <a class="btn btn--ghost btn--sm" href="/admin/ligumi/?kind=performer" target="_top">+ Līgums ar izpildītāju</a></h2>
           <div class="table-wrap"><table><thead><tr><th>Izpildītājs</th><th>Statuss</th><th>Nosūtīts</th><th>Parakstīts</th><th></th></tr></thead><tbody>
@@ -158,10 +158,10 @@
           </tbody></table></div>` : '<p class="empty">Vēl nav neviena līguma ar klientu. Ielīmē klienta datus, un līgums sagatavosies pats.</p>'}</section>`;
     }
 
-    // Delete an invoice record. One synced from stonksms is only hidden, so the nightly sync does not bring it back.
+    // Delete an invoice record. One synced from stonksms or e-mail is only hidden, so the daily sync does not bring it back.
     async function delInv(x) {
       if (!confirm(`Dzēst rēķinu ${x.number || ''} (${x.party}, ${eur(x.amount_eur)})? Pats rēķins stonksms, Abillio vai Drive paliek.`)) return false;
-      const { error } = x.stonks_id ? await sb.from('invoices').update({ deleted_at: new Date().toISOString() }).eq('id', x.id) : await sb.from('invoices').delete().eq('id', x.id);
+      const { error } = x.stonks_id || x.source_ref ? await sb.from('invoices').update({ deleted_at: new Date().toISOString() }).eq('id', x.id) : await sb.from('invoices').delete().eq('id', x.id);
       if (error) { alert(error.message); return false; }
       load(); return true;
     }

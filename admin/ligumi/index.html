@@ -81,8 +81,8 @@
       kind: qs.get('kind') === 'performer' ? 'performer' : 'client', prior_clients: '',
       type: 'company', company: '', reg_no: '', vat_no: '', name: '', personal_code: '', address: '', email: '', phone: '',
       event: '', date: '', time: '', place: '', guests: '', includes: '', net: '', vat: true, date_signed: today,
-      payment: 'Pasūtītājs samaksā avansu 50 % apmērā no Līguma summas 5 darba dienu laikā pēc līguma parakstīšanas, bet atlikušo summu 7 dienu laikā pēc pasākuma, saskaņā ar Izpildītāja izrakstītajiem rēķiniem. Pasākuma datums ir rezervēts, kad saņemts avanss.', overtime: '',
-      cancel: 'Pasūtītājs var atcelt pasākumu, rakstiski par to paziņojot Izpildītājam. Ja pasākumu atceļ 30 vai vairāk dienas pirms tā, avanss netiek atmaksāts. Ja pasākumu atceļ 8 līdz 29 dienas pirms tā, Pasūtītājs samaksā 50 % no Līguma summas. Ja pasākumu atceļ 7 vai mazāk dienas pirms tā, Pasūtītājs samaksā visu Līguma summu.',
+      payment: 'Pasūtītājs samaksā visu Līguma summu priekšapmaksā 5 darba dienu laikā pēc līguma parakstīšanas, bet ne vēlāk kā 3 darba dienas pirms pasākuma, saskaņā ar Izpildītāja izrakstīto rēķinu. Pasākuma datums ir rezervēts, kad saņemta priekšapmaksa.', overtime: '',
+      cancel: 'Pasūtītājs var atcelt pasākumu, rakstiski par to paziņojot Izpildītājam. Atcelšana stājas spēkā dienā, kad Izpildītājs saņem rakstisko paziņojumu, un atcelšanas maksu nosaka pēc dienu skaita no šīs dienas līdz pasākuma dienai. Ja līdz pasākumam ir 8 vai vairāk dienas, atcelšanas maksa ir 50 % no Līguma summas, un atlikušo priekšapmaksas daļu Izpildītājs atmaksā 10 darba dienu laikā. Ja līdz pasākumam ir 7 vai mazāk dienas, atcelšanas maksa ir visa Līguma summa.',
     };
     let row = { id: null, inquiry_id: qs.get('inquiry'), number: null, sent_on: null, signed_on: null };
     let d = { ...DEFAULTS };

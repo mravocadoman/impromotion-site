@@ -5,8 +5,9 @@ const P = (n, t) => `<p><strong>${n}</strong> ${t}</p>`;
 
 // Per-performer variants, chosen in the generator:
 //   d.fee = 'fixed'  fixed fee agreed in each offer instead of the percentage split (3.2-3.4)
-//   d.terms = 'soft' 12 months client protection, no 4.3, penalty 35 % and no minimum, cancellation pay unless
-//                    disproven, no use of name/photo in ads, data deleted after 12 months without work (2026-12-22)
+//   d.terms = 'soft' 12 months client protection, no 4.3, penalty 35 % and no minimum,
+//                    no use of name/photo in ads, data deleted after 12 months without work (2026-12-22).
+// 6.1-6.3 are the same for everyone: no pay when the client cancels, the performer covers losses when they do (Kloja, 2026-12-23).
 const FIXED = `
     ${P('3.2.', 'Izpildītājs saņem fiksētu honorāru, kuru Puses saskaņo katrā piedāvājumā (2.1. punkts). Klienta cenu un Impromotion atlīdzību nosaka Impromotion, un tās Izpildītāja honorāru neietekmē.')}
     ${P('3.3.', 'Izpildītāja paša klienti paliek Izpildītājam, un Izpildītājam nav pienākuma tos apkalpot ar Impromotion starpniecību. Ja Izpildītājs to izvēlas (piemēram, lai klients saņemtu rēķinu no uzņēmuma ar PVN), Impromotion sagatavo līgumu, izraksta rēķinu un uzrauga samaksu, un Impromotion atlīdzību par to Puses saskaņo atsevišķi.')}
@@ -75,10 +76,9 @@ export function performerContract(d, number, dateText) {
     ${P('5.4.', 'Izņēmuma gadījumos un tikai ar Impromotion rakstisku piekrišanu honorāru drīkst izmaksāt skaidrā naudā. Izpildītājs paraksta apliecinājumu par naudas saņemšanu, un Impromotion ietur un deklarē nodokļus, ja to paredz normatīvie akti.')}
 
     <h3>6. Atcelšana un aizvietošana</h3>
-    ${soft ? P('6.1.', 'Ja klients atceļ apstiprinātu pasākumu vēlāk nekā 7 dienas pirms tā, Impromotion samaksā Izpildītājam 50 % no honorāra. Impromotion drīkst šo daļu neizmaksāt tikai tad, ja iesniedz Izpildītājam dokumentu, kas apliecina, ka klients atcelšanas maksu nav samaksājis (piemēram, klienta rakstisku atteikumu).') : `
-    ${P('6.1.', 'Ja klients atceļ apstiprinātu pasākumu vēlāk nekā 7 dienas pirms tā, Impromotion samaksā Izpildītājam 50 % no honorāra, ja klients ir samaksājis atcelšanas maksu.')}`}
-    ${P('6.2.', 'Izpildītājs drīkst atteikties no apstiprinātas Uzstāšanās tikai attaisnojoša iemesla dēļ (piemēram, slimības vai ģimenes ārkārtas situācijas dēļ) un par to nekavējoties paziņo Impromotion. Ja iespējams, Izpildītājs palīdz atrast aizvietotāju, kuru apstiprina Impromotion.')}
-    ${P('6.3.', 'Ja Izpildītājs bez attaisnojoša iemesla neierodas vai atsakās vēlāk nekā 7 dienas pirms pasākuma, Izpildītājs sedz Impromotion radušos papildu izdevumus (piemēram, dārgāka aizvietotāja izmaksas), bet ne vairāk kā viena honorāra apmērā.')}
+    ${P('6.1.', 'Honorārs pienākas tikai par notikušu Uzstāšanos. Ja klients pasākumu atceļ vai pārceļ, Izpildītājam honorārs un kompensācija nepienākas neatkarīgi no tā, cik ilgu laiku pirms pasākuma klients par to paziņo. Impromotion informē Izpildītāju, tiklīdz uzzina par atcelšanu vai pārcelšanu. Ja klients ir samaksājis atcelšanas maksu, Impromotion pēc saviem ieskatiem var daļu no tās izmaksāt Izpildītājam.')}
+    ${P('6.2.', 'Izpildītājs drīkst atteikties no apstiprinātas Uzstāšanās tikai attaisnojoša iemesla dēļ (piemēram, slimības vai ģimenes ārkārtas situācijas dēļ). Par to Izpildītājs nekavējoties paziņo Impromotion pa tālruni, palīdz atrast līdzvērtīgu aizvietotāju, kuru apstiprina Impromotion, un pēc Impromotion lūguma 5 darba dienu laikā iesniedz apliecinājumu par atteikšanās iemeslu (slimības gadījumā bez diagnozes).')}
+    ${P('6.3.', 'Ja Izpildītājs bez attaisnojoša iemesla neierodas vai atsakās no apstiprinātas Uzstāšanās, Izpildītājs atlīdzina Impromotion radušos zaudējumus, tostarp dārgāka aizvietotāja izmaksas un klientam atmaksāto summu. Ja Izpildītājs atsakās 8 vai vairāk dienas pirms pasākuma, atlīdzība nepārsniedz viena honorāra apmēru, bet, ja Izpildītājs atsakās vēlāk vai neierodas, tā nepārsniedz divu honorāru apmēru.')}
 
     <h3>7. Uzvedība un kvalitāte</h3>
     ${P('7.1.', 'Uzstāšanās laikā Izpildītājs nav alkohola vai citu apreibinošu vielu ietekmē, ievēro pasākuma vietas noteikumus un izturas pret viesiem ar cieņu.')}

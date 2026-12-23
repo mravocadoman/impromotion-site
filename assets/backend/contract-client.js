@@ -33,7 +33,7 @@ export function clientContract(d, number) {
     <h3>2. Cena un apmaksa</h3>
     ${P('2.1.', `Pakalpojumu cena ir ${eur(net)} bez PVN${d.vat ? `, PVN 21 % ir ${eur(vat)}, kopā ${eur(total)}` : ''} (turpmāk Līguma summa).`)}
     ${P('2.2.', esc(d.payment))}
-    ${P('2.3.', 'Ja Pasūtītājs nav samaksājis avansu noteiktajā termiņā, Izpildītājs var nerezervēt pasākuma datumu un izpildītājus, kā arī atkāpties no līguma, par to rakstiski paziņojot Pasūtītājam.')}
+    ${P('2.3.', 'Ja Pasūtītājs nav samaksājis avansu vai priekšapmaksu noteiktajā termiņā, Izpildītājs var nerezervēt pasākuma datumu un izpildītājus, kā arī atkāpties no līguma, par to rakstiski paziņojot Pasūtītājam.')}
     ${P('2.4.', 'Par maksājuma kavējumu Pasūtītājs maksā līgumsodu 0,1 % apmērā no laikā nesamaksātās summas par katru kavējuma dienu, bet kopā ne vairāk kā 10 % no laikā nesamaksātās summas. Līgumsoda samaksa neatbrīvo no pamatsaistības izpildes.')}
     ${P('2.5.', 'Rēķinus Izpildītājs sūta uz Pasūtītāja e-pastu, kas norādīts šajā līgumā. Rēķins ir derīgs bez paraksta.')}
 
