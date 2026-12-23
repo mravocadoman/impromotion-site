@@ -154,34 +154,9 @@
         </div>
         <div class="services__head reveal" style="margin-top:clamp(50px,8vw,90px)">
           <h2 class="h2">Pasākumus vada <em>mūsu aktieri</em></h2>
-          <p>Katram ir sava skatuves persona un savs stiprais punkts, tāpēc katram pasākumam varam ieteikt piemērotāko vadītāju.</p>
+          <p>Katram ir savs stiprais punkts, tāpēc katram pasākumam varam ieteikt piemērotāko vadītāju. Ar atzīmi “Jauns” vai “Jauna” ir tie, kuri pievienojās nesen un ar kuriem vēl neesam strādājuši.</p>
         </div>
-        <div class="team-grid team-grid--four">
-          <article class="team-card reveal">
-            <img src="/assets/img/actor-kristers.webp" alt="Kristers O." width="600" height="600" loading="lazy">
-            <p class="team-card__nick">“Mācītājs”</p>
-            <h3>Kristers O.</h3>
-            <p>Piešķir pasākumam vieglumu un raksturu. Vada kāzas, izrādes un privātus pasākumus.</p>
-          </article>
-          <article class="team-card reveal">
-            <img src="/assets/img/actor-leina.webp" alt="Leina M." width="600" height="600" loading="lazy">
-            <p class="team-card__nick">“Zigrīda”</p>
-            <h3>Leina M.</h3>
-            <p>Dzirkstoša enerģija, dejas un tosti. Vada izrādes, kāzas un privātus pasākumus.</p>
-          </article>
-          <article class="team-card reveal">
-            <img src="/assets/img/actor-sandis.webp" alt="Sandis E." width="600" height="600" loading="lazy">
-            <p class="team-card__nick">“Sandis Valters”</p>
-            <h3>Sandis E.</h3>
-            <p>Vairāk nekā 15 gadu improvizācijā. Ļoti labi māk izlikties dumjāks, nekā ir.</p>
-          </article>
-          <article class="team-card reveal">
-            <img src="/assets/img/actor-robins.webp" alt="Robins R." width="600" height="600" loading="lazy">
-            <p class="team-card__nick">“Rozā”</p>
-            <h3>Robins R.</h3>
-            <p>Korporatīvie pasākumi, sporta un intelekta spēles un viktorīnas.</p>
-          </article>
-        </div>
+        <div class="team-grid team-grid--four" id="aktieru-saraksts"></div>
         <p class="services__foot reveal">Kopā ar mums strādā arī citi Latvijas improvizācijas aktieri un kolektīvi. <a href="/#aktieri">Visi aktieri un viņu profili</a></p>
       </div>
     </section>
@@ -215,6 +190,33 @@
     </div>
   </footer>
 
+  <script type="module">
+    // Same live list as #aktieri on the homepage, so the two pages never drift apart.
+    import { SUPABASE_URL, SUPABASE_ANON_KEY } from '/assets/backend/config.js';
+    const grid = document.getElementById('aktieru-saraksts');
+    const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; n.textContent = text || ''; return n; };
+    const photo = (p) => (p?.startsWith('/assets/') ? p
+      : /^[0-9a-z-]+\/[\w.-]+$/i.test(p || '') ? `${SUPABASE_URL}/storage/v1/object/public/actor-photos/${p}`
+      : '/assets/img/apple-touch-icon.png');
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/public_actors`, {
+      method: 'POST', body: '{}',
+      headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}`, 'Content-Type': 'application/json' },
+    });
+    const people = res.ok ? await res.json() : [];
+    // Rihards already has the owner card above. Order: independent performers, members of a troupe, newcomers.
+    const rank = (a) => (a.vetted === false ? 2 : a.troupe_slug ? 1 : 0);
+    people.filter((a) => a.full_name !== 'Rihards Z.').sort((a, b) => rank(a) - rank(b)).forEach((a) => {
+      const card = el('article', 'team-card');
+      const img = Object.assign(new Image(600, 600), { loading: 'lazy', alt: a.full_name, src: photo(a.photo_path) });
+      const isNew = a.vetted === false && (/[ae]$/i.test(a.full_name.split(/\s+/)[0]) ? 'Jauna' : 'Jauns');
+      card.append(img);
+      if (a.stage_name) card.append(el('p', 'team-card__nick', `“${a.stage_name}”`));
+      card.append(el('h3', '', a.full_name));
+      if (isNew) card.append(el('span', 'actor__new', isNew));
+      card.append(el('p', 'team-card__short', a.short_bio));
+      grid.append(card);
+    });
+  </script>
   <script src="/assets/blog.js?v=20261009" defer></script>
   <script src="/assets/org.js?v=20261119" defer></script>
   <script src="/assets/track.js?v=20261109" defer></script>
