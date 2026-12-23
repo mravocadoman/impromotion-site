@@ -200,7 +200,7 @@
       const dlg = document.createElement('dialog');
       dlg.innerHTML = `<form method="dialog">
         <h2 style="margin:0">Nosūtīt parakstīšanai</h2>
-        <p class="hint">Abi saņems e-pastu ar personīgu saiti. Pēc nosūtīšanas līguma teksts tiek iesaldēts.</p>
+        <p class="hint">${d.kind === 'performer' ? 'Impromotion paraksts tiek pievienots automātiski, un saiti parakstīšanai e-pastā saņems tikai izpildītājs.' : 'Abi saņems e-pastu ar personīgu saiti.'} Pēc nosūtīšanas līguma teksts tiek iesaldēts.</p>
         <strong>Impromotion</strong>
         <label>Vārds, uzvārds<input name="iname" value="Rihards Zeiļa" required></label>
         <label>E-pasts<input name="iemail" type="email" value="hello@impromotion.lv" required></label>
